@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>ميديكال سبيس — نظام إدارة العيادات الطبية</title>
+  <title>Medical Studio — نظام إدارة العيادات الطبية</title>
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
   <style>
@@ -206,8 +206,9 @@
 
     .hub-core h1 {
       margin: 0;
-      font-size: clamp(18px, 2.5vw, 25px);
+      font-size: clamp(17px, 2.3vw, 23px);
       color: #fff;
+      letter-spacing: 0.3px;
     }
 
     .hub-core p {
@@ -323,6 +324,31 @@
       gap: 16px;
     }
 
+    .page-bar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      background: var(--glass);
+      border: 1px solid var(--line);
+      border-radius: 14px;
+      padding: 12px 16px;
+    }
+
+    .page-bar-title {
+      font-weight: 700;
+      color: var(--cyan);
+      font-size: 15px;
+    }
+
+    .page-bar-actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      align-items: center;
+    }
+
     .owner-bar {
       display: flex;
       flex-wrap: wrap;
@@ -420,7 +446,7 @@
     .warn { background: rgba(251, 191, 36, 0.18); color: var(--warn); }
     .bad { background: rgba(248, 113, 113, 0.18); color: var(--bad); }
 
-    /* Owner Auth Modal */
+    /* Doctor Auth Modal */
     .modal-backdrop {
       display: none;
       position: fixed;
@@ -464,13 +490,13 @@
     }
     .toast.show { opacity: 1; transform: translateY(0); }
 
-    /* Compact Owner Print Layout */
+    /* Compact Print Layout for Every Page */
     @media print {
       body { background: #fff !important; color: #000 !important; }
-      #roaming-bg, .topbar, .sidebar, #hub-view, .toast, .modal-backdrop, .charts-grid, .owner-filters button { display: none !important; }
+      #roaming-bg, .topbar, .sidebar, #hub-view, .toast, .modal-backdrop, .charts-grid, .page-bar-actions, .owner-filters button, th:last-child, td:last-child { display: none !important; }
       #workspace-view, #workspace-view.active { display: block !important; }
       .main-display { padding: 0 !important; }
-      .owner-bar, .kpi-card, .table-wrap { background: #fff !important; border: 1px solid #94a3b8 !important; color: #000 !important; }
+      .page-bar, .owner-bar, .kpi-card, .table-wrap { background: #fff !important; border: 1px solid #94a3b8 !important; color: #000 !important; }
       .kpi-card .val, th { color: #000 !important; background: #f1f5f9 !important; }
       th, td { border-bottom: 1px solid #cbd5e1 !important; padding: 6px 8px !important; font-size: 11px !important; }
     }
@@ -487,7 +513,7 @@
   <header class="topbar">
     <div class="brand-mini" onclick="showHub()">
       <span>🛰️</span>
-      <span>ميديكال سبيس — إدارة العيادات</span>
+      <span>Medical Studio — إدارة العيادات</span>
     </div>
     <div class="toolbar">
       <button onclick="showHub()">الواجهة المدارية</button>
@@ -509,10 +535,10 @@
       <div class="orbit-track"></div>
       <div class="orbit-ring"></div>
       <svg class="laser-svg" id="laserSvg" viewBox="0 0 760 760"></svg>
-      <div class="hub-core" onclick="openOwnerGate()" title="دخول صاحب العمل">
-        <h1>ميديكال سبيس</h1>
+      <div class="hub-core" onclick="openDoctorGate()" title="دخول الدكتور">
+        <h1>Medical Studio</h1>
         <p>مركز القيادة الطبي</p>
-        <span class="hub-lock-tag" id="hubAuthBadge">🔒 دخول صاحب العمل</span>
+        <span class="hub-lock-tag" id="hubAuthBadge">🔒 دخول الدكتور</span>
       </div>
     </div>
   </section>
@@ -537,10 +563,16 @@
     </aside>
 
     <main class="main-display">
+      <div class="page-bar">
+        <div class="page-bar-title" id="currentPageTitle">القسم الحالي</div>
+        <div class="page-bar-actions">
+          <button onclick="window.print()">🖨️ طباعة الصفحة</button>
+        </div>
+      </div>
+
       <div class="owner-bar" id="ownerBar" style="display:none;">
         <div>
-          <strong style="color:var(--cyan);">متابعة صاحب العمل والأرباح</strong>
-          <span id="ownerSessionLabel" style="font-size:12px;color:var(--muted);margin-right:8px;"></span>
+          <strong style="color:var(--cyan);">متابعة الدكتور والأرباح</strong>
         </div>
         <div class="owner-filters">
           <select id="yearFilter" onchange="renderSection()"></select>
@@ -562,7 +594,7 @@
           <input type="date" id="dayFilter" onchange="renderSection()" title="تصفية بيوم محدد" />
           <button onclick="document.getElementById('dayFilter').value='';renderSection();">كل الأيام</button>
           <button onclick="window.print()">طباعة مختصرة</button>
-          <button onclick="lockOwnerSession()">قفل الجلسة</button>
+          <button onclick="lockDoctorSession()">قفل الجلسة</button>
         </div>
       </div>
 
@@ -580,23 +612,23 @@
     </main>
   </section>
 
-  <!-- Owner Login Modal -->
-  <div class="modal-backdrop" id="ownerModal" role="dialog" aria-modal="true">
+  <!-- Doctor Login Modal -->
+  <div class="modal-backdrop" id="doctorModal" role="dialog" aria-modal="true">
     <div class="modal-card">
-      <h2>دخول صاحب العمل</h2>
-      <p>أدخل اسم المستخدم وكلمة المرور للوصول إلى الأرباح والمتابعة الكاملة (الافتراضي: owner / 1234)</p>
-      <form id="ownerLoginForm">
+      <h2>دخول الدكتور</h2>
+      <p>أدخل اسم المستخدم وكلمة المرور للوصول إلى الأرباح والمتابعة الكاملة (الافتراضي: doctor / 1234)</p>
+      <form id="doctorLoginForm">
         <div class="field">
           <label>اسم المستخدم</label>
-          <input type="text" id="ownerUserInput" autocomplete="username" required />
+          <input type="text" id="doctorUserInput" autocomplete="username" required />
         </div>
         <div class="field">
           <label>كلمة المرور</label>
-          <input type="password" id="ownerPassInput" autocomplete="current-password" required />
+          <input type="password" id="doctorPassInput" autocomplete="current-password" required />
         </div>
-        <div class="modal-error" id="ownerModalError"></div>
+        <div class="modal-error" id="doctorModalError"></div>
         <div class="modal-actions">
-          <button type="button" onclick="closeOwnerModal()">إلغاء</button>
+          <button type="button" onclick="closeDoctorModal()">إلغاء</button>
           <button type="submit" class="active">دخول</button>
         </div>
       </form>
@@ -607,8 +639,8 @@
 
   <script>
     const STORAGE_KEY = "medical_space_clinic_v2";
-    const OWNER_CREDS = { user: "owner", pass: "1234" };
-    let ownerUnlocked = false;
+    const DOCTOR_CREDS = { user: "doctor", pass: "1234" };
+    let doctorUnlocked = false;
 
     const SECTIONS = [
       { id: "dashboard", name: "لوحة التحكم", sheet: "لوحة التحكم", icon: "📊" },
@@ -722,49 +754,45 @@
       toast("تم تفريغ جميع السجلات");
     }
 
-    /* Owner Auth Gate for Central Hub / Dashboard */
-    function openOwnerGate() {
-      if (ownerUnlocked) {
-        openWorkspace("dashboard");
-        return;
-      }
-      document.getElementById("ownerUserInput").value = "";
-      document.getElementById("ownerPassInput").value = "";
-      document.getElementById("ownerModalError").textContent = "";
-      document.getElementById("ownerModal").classList.add("open");
-      setTimeout(() => document.getElementById("ownerUserInput").focus(), 40);
+    /* Doctor Auth Gate for Central Hub / Dashboard */
+    function openDoctorGate() {
+      document.getElementById("doctorUserInput").value = "";
+      document.getElementById("doctorPassInput").value = "";
+      document.getElementById("doctorModalError").textContent = "";
+      document.getElementById("doctorModal").classList.add("open");
+      setTimeout(() => document.getElementById("doctorUserInput").focus(), 40);
     }
 
-    function closeOwnerModal() {
-      document.getElementById("ownerModal").classList.remove("open");
+    function closeDoctorModal() {
+      document.getElementById("doctorModal").classList.remove("open");
     }
 
-    function lockOwnerSession() {
-      ownerUnlocked = false;
+    function lockDoctorSession() {
+      doctorUnlocked = false;
       updateHubAuthBadge();
       showHub();
-      toast("تم قفل جلسة صاحب العمل");
+      toast("تم قفل جلسة الدكتور");
     }
 
     function updateHubAuthBadge() {
       const badge = document.getElementById("hubAuthBadge");
       if (badge) {
-        badge.textContent = ownerUnlocked ? "🔓 صاحب العمل نشط" : "🔒 دخول صاحب العمل";
+        badge.textContent = "🔒 دخول الدكتور";
       }
     }
 
-    document.getElementById("ownerLoginForm").addEventListener("submit", (e) => {
+    document.getElementById("doctorLoginForm").addEventListener("submit", (e) => {
       e.preventDefault();
-      const u = document.getElementById("ownerUserInput").value.trim();
-      const p = document.getElementById("ownerPassInput").value;
-      if (u === OWNER_CREDS.user && p === OWNER_CREDS.pass) {
-        ownerUnlocked = true;
+      const u = document.getElementById("doctorUserInput").value.trim();
+      const p = document.getElementById("doctorPassInput").value;
+      if (u === DOCTOR_CREDS.user && p === DOCTOR_CREDS.pass) {
+        doctorUnlocked = true;
         updateHubAuthBadge();
-        closeOwnerModal();
+        closeDoctorModal();
         openWorkspace("dashboard");
-        toast("مرحباً بك يا صاحب العمل");
+        toast("مرحباً بك يا دكتور");
       } else {
-        document.getElementById("ownerModalError").textContent = "اسم المستخدم أو كلمة المرور غير صحيحة";
+        document.getElementById("doctorModalError").textContent = "اسم المستخدم أو كلمة المرور غير صحيحة";
       }
     });
 
@@ -855,19 +883,23 @@
     }
 
     function showHub() {
+      doctorUnlocked = false;
+      updateHubAuthBadge();
       document.getElementById("workspace-view").classList.remove("active");
       document.getElementById("hub-view").style.display = "flex";
       buildOrbitHub();
     }
 
     function openWorkspace(sectionId) {
-      if (sectionId === "dashboard" && !ownerUnlocked) {
-        openOwnerGate();
+      if (sectionId === "dashboard" && !doctorUnlocked) {
+        openDoctorGate();
         return;
       }
       currentSection = sectionId;
       document.getElementById("hub-view").style.display = "none";
       document.getElementById("workspace-view").classList.add("active");
+      const secObj = SECTIONS.find(s => s.id === sectionId);
+      document.getElementById("currentPageTitle").textContent = `${secObj ? secObj.icon + " " + secObj.name : "القسم"}`;
       populateYearFilter();
       buildSidebarNav();
       buildForm();
@@ -887,7 +919,7 @@
     }
 
     function matchesPeriod(dateStr) {
-      if (!ownerUnlocked || currentSection !== "dashboard") return true;
+      if (!doctorUnlocked || currentSection !== "dashboard") return true;
       const y = document.getElementById("yearFilter").value;
       const m = document.getElementById("monthFilter").value;
       const d = document.getElementById("dayFilter").value;
@@ -991,16 +1023,9 @@
     }
 
     function renderSection() {
-      const isOwnerDash = currentSection === "dashboard" && ownerUnlocked;
+      const isDoctorDash = currentSection === "dashboard" && doctorUnlocked;
       const ownerBar = document.getElementById("ownerBar");
-      ownerBar.style.display = isOwnerDash ? "flex" : "none";
-      if (isOwnerDash) {
-        const y = document.getElementById("yearFilter").value;
-        const m = document.getElementById("monthFilter").value;
-        const d = document.getElementById("dayFilter").value;
-        document.getElementById("ownerSessionLabel").textContent =
-          `(${OWNER_CREDS.user}) — الفترة: ${d || `${y === "all" ? "كل السنوات" : y} / ${m === "all" ? "كل الشهور" : m}`}`;
-      }
+      ownerBar.style.display = isDoctorDash ? "flex" : "none";
 
       const m = getMetrics();
       const q = (document.getElementById("searchInput").value || "").trim().toLowerCase();
@@ -1009,7 +1034,7 @@
       const thead = document.getElementById("tableHead");
       const tbody = document.getElementById("tableBody");
 
-      if (isOwnerDash) {
+      if (isDoctorDash) {
         kpiGrid.innerHTML = [
           ["صافي الربح (للفترة)", m.net.toLocaleString() + " ج.م"],
           ["إجمالي الإيرادات", m.rev.toLocaleString() + " ج.م"],
@@ -1031,8 +1056,8 @@
         ].map(([l, v]) => `<div class="kpi-card"><div class="lbl">${l}</div><div class="val">${v}</div></div>`).join("");
       }
 
-      chartsGrid.style.display = isOwnerDash ? "grid" : "none";
-      if (isOwnerDash) renderCharts(m);
+      chartsGrid.style.display = isDoctorDash ? "grid" : "none";
+      if (isDoctorDash) renderCharts(m);
 
       document.getElementById("sidebarStats").innerHTML = `
         <div>المرضى: <strong>${m.patients}</strong></div>
@@ -1178,7 +1203,7 @@
       ];
       map.forEach(([sheetName, key]) => {
         if (wb.Sheets[sheetName]) {
-          state[key] = XLSX.utils.json_to_sheet ? XLSX.utils.sheet_to_json(wb.Sheets[sheetName]) : [];
+          state[key] = XLSX.utils.sheet_to_json(wb.Sheets[sheetName]);
         }
       });
       saveState();
