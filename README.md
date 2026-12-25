@@ -1,1 +1,951 @@
-# Medical-stodio
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ميديكال سبيس — نظام إدارة العيادات الطبية</title>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+  <style>
+    :root {
+      --bg-0: #040914;
+      --bg-1: #091629;
+      --glass: rgba(10, 25, 47, 0.72);
+      --glass-strong: rgba(7, 19, 38, 0.9);
+      --line: rgba(56, 189, 248, 0.24);
+      --cyan: #22d3ee;
+      --teal: #14b8a6;
+      --blue: #38bdf8;
+      --text: #e2e8f0;
+      --muted: #94a3b8;
+      --ok: #34d399;
+      --warn: #fbbf24;
+      --bad: #f87171;
+    }
+
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      min-height: 100%;
+      background: radial-gradient(circle at 50% 45%, #0d2342 0%, var(--bg-1) 48%, var(--bg-0) 100%);
+      color: var(--text);
+      font-family: "Segoe UI", Tahoma, Arial, sans-serif;
+      overflow-x: hidden;
+    }
+
+    /* Free-roaming medical & electronic icons background */
+    #roaming-bg {
+      position: fixed;
+      inset: 0;
+      z-index: 0;
+      pointer-events: none;
+      overflow: hidden;
+    }
+
+    .roaming-icon {
+      position: absolute;
+      width: var(--sz, 44px);
+      height: var(--sz, 44px);
+      color: var(--cyan);
+      opacity: var(--op, 0.24);
+      filter: drop-shadow(0 0 10px rgba(34, 211, 238, 0.35));
+      animation: roam var(--dur, 28s) ease-in-out infinite alternate;
+      animation-delay: var(--delay, 0s);
+    }
+
+    body.paused .roaming-icon,
+    body.paused .orbit-ring,
+    body.paused .orbit-track,
+    body.paused .laser-line {
+      animation-play-state: paused !important;
+    }
+
+    @keyframes roam {
+      0% { transform: translate(0, 0) rotate(0deg) scale(1); }
+      50% { transform: translate(var(--dx, 90px), var(--dy, -70px)) rotate(var(--rot, 25deg)) scale(1.08); }
+      100% { transform: translate(calc(var(--dx, 90px) * -0.6), calc(var(--dy, -70px) * 0.8)) rotate(calc(var(--rot, 25deg) * -1)) scale(0.95); }
+    }
+
+    /* Top bar */
+    .topbar {
+      position: sticky;
+      top: 0;
+      z-index: 30;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 10px 18px;
+      background: rgba(5, 14, 29, 0.84);
+      backdrop-filter: blur(12px);
+      border-bottom: 1px solid var(--line);
+    }
+
+    .brand-mini {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-weight: 700;
+      color: var(--cyan);
+      cursor: pointer;
+    }
+
+    .toolbar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+
+    button, .file-label {
+      background: rgba(14, 36, 66, 0.85);
+      color: var(--text);
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      padding: 7px 12px;
+      font-size: 13px;
+      cursor: pointer;
+      transition: 0.2s ease;
+    }
+
+    button:hover, .file-label:hover {
+      border-color: var(--cyan);
+      box-shadow: 0 0 14px rgba(34, 211, 238, 0.28);
+    }
+
+    button.active {
+      background: linear-gradient(135deg, rgba(20, 184, 166, 0.35), rgba(34, 211, 238, 0.35));
+      border-color: var(--cyan);
+      color: #fff;
+    }
+
+    /* Orbital Hub (Home View) */
+    #hub-view {
+      position: relative;
+      z-index: 10;
+      min-height: calc(100vh - 58px);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 28px 16px;
+    }
+
+    .orbit-stage {
+      position: relative;
+      width: min(760px, 94vw);
+      height: min(760px, 94vw);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .orbit-track {
+      position: absolute;
+      inset: 11%;
+      border-radius: 50%;
+      border: 1px dashed rgba(34, 211, 238, 0.35);
+      animation: spin 60s linear infinite;
+    }
+
+    .orbit-ring {
+      position: absolute;
+      inset: 25%;
+      border-radius: 50%;
+      border: 1px solid rgba(20, 184, 166, 0.25);
+      animation: spin 38s linear reverse infinite;
+    }
+
+    @keyframes spin {
+      from { transform: rotate(0deg); }
+      to { transform: rotate(360deg); }
+    }
+
+    .laser-svg {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      pointer-events: none;
+    }
+
+    .laser-line {
+      stroke: rgba(34, 211, 238, 0.36);
+      stroke-width: 1.5;
+      stroke-dasharray: 6 6;
+      animation: dash 4s linear infinite;
+    }
+
+    @keyframes dash {
+      to { stroke-dashoffset: -48; }
+    }
+
+    .hub-core {
+      position: relative;
+      z-index: 5;
+      width: clamp(160px, 27vw, 225px);
+      aspect-ratio: 1;
+      border-radius: 50%;
+      background: radial-gradient(circle at 35% 30%, rgba(34, 211, 238, 0.28), rgba(7, 22, 43, 0.95) 70%);
+      border: 2px solid var(--cyan);
+      box-shadow: 0 0 38px rgba(34, 211, 238, 0.35), inset 0 0 24px rgba(20, 184, 166, 0.25);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+      padding: 14px;
+    }
+
+    .hub-core h1 {
+      margin: 0;
+      font-size: clamp(18px, 2.5vw, 26px);
+      color: #fff;
+    }
+
+    .hub-core p {
+      margin: 6px 0 0;
+      font-size: 12px;
+      color: var(--cyan);
+    }
+
+    .orbit-node {
+      position: absolute;
+      left: 50%;
+      top: 50%;
+      transform: translate(-50%, -50%) translate(var(--x), var(--y));
+      width: clamp(104px, 17vw, 146px);
+      padding: 12px 10px;
+      border-radius: 16px;
+      background: var(--glass);
+      backdrop-filter: blur(10px);
+      border: 1px solid var(--line);
+      text-align: center;
+      cursor: pointer;
+      transition: transform 0.25s ease, border-color 0.25s ease, box-shadow 0.25s ease;
+      z-index: 6;
+    }
+
+    .orbit-node:hover {
+      transform: translate(-50%, -50%) translate(var(--x), var(--y)) scale(1.07);
+      border-color: var(--cyan);
+      box-shadow: 0 0 22px rgba(34, 211, 238, 0.4);
+    }
+
+    .orbit-node .icon { font-size: 22px; display: block; margin-bottom: 4px; }
+    .orbit-node .title { font-size: 13px; font-weight: 700; color: #fff; }
+    .orbit-node .count { font-size: 11px; color: var(--cyan); margin-top: 2px; }
+
+    /* Workspace View (Left Sidebar + Right Main Display) */
+    #workspace-view {
+      display: none;
+      position: relative;
+      z-index: 10;
+      min-height: calc(100vh - 58px);
+      grid-template-columns: 310px 1fr;
+    }
+
+    #workspace-view.active { display: grid; }
+
+    .sidebar {
+      background: var(--glass-strong);
+      border-left: 1px solid var(--line);
+      padding: 18px 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+
+    .nav-list {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 6px;
+    }
+
+    .nav-btn {
+      width: 100%;
+      text-align: right;
+      font-size: 12px;
+      padding: 8px 10px;
+    }
+
+    .panel-box {
+      background: rgba(12, 30, 56, 0.72);
+      border: 1px solid var(--line);
+      border-radius: 14px;
+      padding: 12px;
+    }
+
+    .panel-box h3 {
+      margin: 0 0 10px;
+      font-size: 14px;
+      color: var(--cyan);
+    }
+
+    .field {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      margin-bottom: 8px;
+    }
+
+    .field label { font-size: 12px; color: var(--muted); }
+    .field input, .field select {
+      background: rgba(4, 12, 24, 0.9);
+      color: var(--text);
+      border: 1px solid rgba(56, 189, 248, 0.3);
+      border-radius: 8px;
+      padding: 7px 9px;
+      font-size: 13px;
+    }
+
+    .main-display {
+      padding: 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(175px, 1fr));
+      gap: 12px;
+    }
+
+    .kpi-card {
+      background: var(--glass);
+      border: 1px solid var(--line);
+      border-radius: 14px;
+      padding: 14px;
+    }
+
+    .kpi-card .lbl { font-size: 12px; color: var(--muted); }
+    .kpi-card .val { font-size: 22px; font-weight: 700; color: var(--cyan); margin-top: 6px; }
+
+    .charts-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(290px, 1fr));
+      gap: 14px;
+    }
+
+    .chart-card {
+      background: var(--glass);
+      border: 1px solid var(--line);
+      border-radius: 14px;
+      padding: 14px;
+      min-height: 270px;
+    }
+
+    .table-wrap {
+      background: var(--glass);
+      border: 1px solid var(--line);
+      border-radius: 14px;
+      overflow: auto;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      min-width: 760px;
+      font-size: 13px;
+    }
+
+    th, td {
+      padding: 10px 12px;
+      border-bottom: 1px solid rgba(148, 163, 184, 0.16);
+      text-align: right;
+      white-space: nowrap;
+    }
+
+    th {
+      background: rgba(15, 76, 92, 0.78);
+      color: #fff;
+      position: sticky;
+      top: 0;
+    }
+
+    .badge {
+      padding: 3px 9px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 700;
+      display: inline-block;
+    }
+    .ok { background: rgba(52, 211, 153, 0.18); color: var(--ok); }
+    .warn { background: rgba(251, 191, 36, 0.18); color: var(--warn); }
+    .bad { background: rgba(248, 113, 113, 0.18); color: var(--bad); }
+
+    .toast {
+      position: fixed;
+      bottom: 18px;
+      left: 18px;
+      z-index: 60;
+      background: rgba(8, 28, 52, 0.95);
+      border: 1px solid var(--cyan);
+      color: #fff;
+      padding: 10px 16px;
+      border-radius: 12px;
+      opacity: 0;
+      transform: translateY(10px);
+      transition: 0.25s ease;
+      pointer-events: none;
+    }
+    .toast.show { opacity: 1; transform: translateY(0); }
+
+    @media (max-width: 900px) {
+      #workspace-view.active { grid-template-columns: 1fr; }
+      .sidebar { border-left: none; border-bottom: 1px solid var(--line); }
+    }
+  </style>
+</head>
+<body>
+  <div id="roaming-bg" aria-hidden="true"></div>
+
+  <header class="topbar">
+    <div class="brand-mini" onclick="showHub()">
+      <span>🛰️</span>
+      <span>ميديكال سبيس — إدارة العيادات</span>
+    </div>
+    <div class="toolbar">
+      <button onclick="showHub()">الواجهة المدارية</button>
+      <button id="pauseBtn" onclick="togglePause()">إيقاف الحركة</button>
+      <button id="densityBtn" onclick="cycleDensity()">كثافة الرموز: متوسط</button>
+      <button onclick="seedData()">ملء البيانات</button>
+      <button onclick="clearData()">تفريغ</button>
+      <button onclick="exportExcel()">تصدير Excel</button>
+      <label class="file-label">
+        استيراد Excel
+        <input type="file" id="excelInput" accept=".xlsx,.xls" hidden />
+      </label>
+    </div>
+  </header>
+
+  <!-- Orbital Hub -->
+  <section id="hub-view">
+    <div class="orbit-stage" id="orbitStage">
+      <div class="orbit-track"></div>
+      <div class="orbit-ring"></div>
+      <svg class="laser-svg" id="laserSvg" viewBox="0 0 760 760"></svg>
+      <div class="hub-core">
+        <h1>ميديكال سبيس</h1>
+        <p>مركز القيادة الطبي</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- Workspace -->
+  <section id="workspace-view">
+    <aside class="sidebar">
+      <div class="nav-list" id="sidebarNav"></div>
+
+      <div class="panel-box">
+        <h3>بحث وتصفية</h3>
+        <div class="field">
+          <input type="text" id="searchInput" placeholder="ابحث في القسم الحالي..." oninput="renderSection()" />
+        </div>
+        <div id="sidebarStats" style="font-size:12px;color:var(--muted);line-height:1.8;"></div>
+      </div>
+
+      <div class="panel-box" id="formPanel">
+        <h3>إضافة سجل جديد</h3>
+        <form id="dynamicForm"></form>
+      </div>
+    </aside>
+
+    <main class="main-display">
+      <div class="kpi-grid" id="kpiGrid"></div>
+      <div class="charts-grid" id="chartsGrid" style="display:none;">
+        <div class="chart-card"><canvas id="finChart"></canvas></div>
+        <div class="chart-card"><canvas id="appChart"></canvas></div>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead id="tableHead"></thead>
+          <tbody id="tableBody"></tbody>
+        </table>
+      </div>
+    </main>
+  </section>
+
+  <div class="toast" id="toast"></div>
+
+  <script>
+    const STORAGE_KEY = "medical_space_clinic_v2";
+    const SECTIONS = [
+      { id: "dashboard", name: "لوحة التحكم", sheet: "لوحة التحكم", icon: "📊" },
+      { id: "patients", name: "سجل المرضى", sheet: "سجل المرضى", icon: "🧬" },
+      { id: "appointments", name: "المواعيد والحجوزات", sheet: "المواعيد والحجوزات", icon: "🩺" },
+      { id: "revenue", name: "الإيرادات والفواتير", sheet: "الإيرادات والفواتير", icon: "💳" },
+      { id: "expenses", name: "المصروفات", sheet: "المصروفات", icon: "🧾" },
+      { id: "inventory", name: "المخزون والمستلزمات", sheet: "المخزون والمستلزمات", icon: "💊" },
+      { id: "staff", name: "الأطباء والموظفين", sheet: "الأطباء والموظفين", icon: "👨‍⚕️" }
+    ];
+
+    const DEFAULT_DATA = {
+      patients: [
+        { code: "P-001", name: "أحمد محمد علي", gender: "ذكر", age: 34, phone: "01012345678", date: "2026-12-01", blood: "A+", conditions: "لا يوجد", notes: "متابعة دورية" },
+        { code: "P-002", name: "فاطمة حسن محمود", gender: "أنثى", age: 29, phone: "01198765432", date: "2026-12-03", blood: "O+", conditions: "حساسية بنسلين", notes: "" },
+        { code: "P-003", name: "خالد إبراهيم سعيد", gender: "ذكر", age: 52, phone: "01234567890", date: "2026-12-05", blood: "B+", conditions: "ضغط دم مرتفع، سكري", notes: "" },
+        { code: "P-004", name: "مريم عبدالرحمن طه", gender: "أنثى", age: 41, phone: "01511223344", date: "2026-12-10", blood: "AB-", conditions: "ربو شعبي", notes: "" },
+        { code: "P-005", name: "عمر يوسف كمال", gender: "ذكر", age: 8, phone: "01099887766", date: "2026-12-15", blood: "O-", conditions: "لا يوجد", notes: "ولي الأمر: يوسف كمال" },
+        { code: "P-006", name: "سلمى محمود عبدالقادر", gender: "أنثى", age: 31, phone: "01022334455", date: "2026-12-16", blood: "A-", conditions: "أنيميا خفيفة", notes: "" },
+        { code: "P-007", name: "محمود حسن الدسوقي", gender: "ذكر", age: 60, phone: "01144556677", date: "2026-12-18", blood: "O+", conditions: "قلب وضغط", notes: "متابعة شهرية" },
+        { code: "P-008", name: "نورا السيد علام", gender: "أنثى", age: 26, phone: "01277889900", date: "2026-12-20", blood: "B-", conditions: "لا يوجد", notes: "" },
+        { code: "P-009", name: "كريم عادل منصور", gender: "ذكر", age: 45, phone: "01566778899", date: "2026-12-22", blood: "AB+", conditions: "دهون ثلاثية", notes: "" },
+        { code: "P-010", name: "ليلى مصطفى زكي", gender: "أنثى", age: 5, phone: "01055443322", date: "2026-12-24", blood: "A+", conditions: "حساسية ألبان", notes: "تطعيمات" }
+      ],
+      appointments: [
+        { id: "A-101", date: "2026-12-26", time: "10:00 ص", patientCode: "P-001", patientName: "أحمد محمد علي", doctor: "د. طارق المنشاوي", specialty: "باطنة", type: "كشف جديد", status: "مكتمل", notes: "" },
+        { id: "A-102", date: "2026-12-26", time: "10:30 ص", patientCode: "P-002", patientName: "فاطمة حسن محمود", doctor: "د. سارة العشري", specialty: "نساء وتوليد", type: "متابعة", status: "مؤكد", notes: "" },
+        { id: "A-103", date: "2026-12-26", time: "11:00 ص", patientCode: "P-003", patientName: "خالد إبراهيم سعيد", doctor: "د. طارق المنشاوي", specialty: "باطنة", type: "استشارة", status: "في الانتظار", notes: "قياس ضغط وسكر" },
+        { id: "A-104", date: "2026-12-26", time: "12:00 م", patientCode: "P-006", patientName: "سلمى محمود عبدالقادر", doctor: "د. سارة العشري", specialty: "نساء وتوليد", type: "كشف جديد", status: "مكتمل", notes: "تحاليل صورة دم" },
+        { id: "A-105", date: "2026-12-27", time: "01:00 م", patientCode: "P-004", patientName: "مريم عبدالرحمن طه", doctor: "د. عمرو الشهابي", specialty: "صدر وحساسية", type: "كشف جديد", status: "مؤكد", notes: "" },
+        { id: "A-106", date: "2026-12-27", time: "02:00 م", patientCode: "P-005", patientName: "عمر يوسف كمال", doctor: "د. ندى فؤاد", specialty: "أطفال", type: "كشف جديد", status: "ملغي", notes: "تم التأجيل" },
+        { id: "A-107", date: "2026-12-27", time: "03:00 م", patientCode: "P-007", patientName: "محمود حسن الدسوقي", doctor: "د. طارق المنشاوي", specialty: "باطنة", type: "متابعة", status: "مؤكد", notes: "مراجعة رسم القلب" },
+        { id: "A-108", date: "2026-12-28", time: "11:30 ص", patientCode: "P-009", patientName: "كريم عادل منصور", doctor: "د. عمرو الشهابي", specialty: "صدر وحساسية", type: "استشارة", status: "في الانتظار", notes: "" }
+      ],
+      revenue: [
+        { invoice: "INV-001", date: "2026-12-20", patient: "أحمد محمد علي", service: "كشف باطنة", base: 400, discount: 0, method: "نقدي", status: "مدفوع" },
+        { invoice: "INV-002", date: "2026-12-21", patient: "فاطمة حسن محمود", service: "متابعة + سونار", base: 550, discount: 50, method: "بطاقة بنكية", status: "مدفوع" },
+        { invoice: "INV-003", date: "2026-12-22", patient: "خالد إبراهيم سعيد", service: "استشارة + رسم قلب", base: 350, discount: 0, method: "تأمين طبي", status: "معلق" },
+        { invoice: "INV-004", date: "2026-12-24", patient: "مريم عبدالرحمن طه", service: "كشف صدر + جلسة بخار", base: 450, discount: 0, method: "إنستاباي", status: "مدفوع" },
+        { invoice: "INV-005", date: "2026-12-25", patient: "سلمى محمود عبدالقادر", service: "كشف نساء + سونار", base: 600, discount: 50, method: "نقدي", status: "مدفوع" },
+        { invoice: "INV-006", date: "2026-12-25", patient: "محمود حسن الدسوقي", service: "متابعة باطنة", base: 300, discount: 0, method: "بطاقة بنكية", status: "مدفوع" },
+        { invoice: "INV-007", date: "2026-12-26", patient: "نورا السيد علام", service: "كشف جديد", base: 400, discount: 0, method: "إنستاباي", status: "مدفوع" },
+        { invoice: "INV-008", date: "2026-12-26", patient: "كريم عادل منصور", service: "استشارة صدر", base: 350, discount: 25, method: "تأمين طبي", status: "معلق" }
+      ],
+      expenses: [
+        { voucher: "EX-01", date: "2026-12-01", category: "إيجار", desc: "إيجار مقر العيادة لشهر ديسمبر", amount: 12000, method: "تحويل بنكي", notes: "" },
+        { voucher: "EX-02", date: "2026-12-05", category: "مرافق", desc: "فواتير كهرباء ومياه وإنترنت", amount: 1850, method: "نقدي", notes: "" },
+        { voucher: "EX-03", date: "2026-12-10", category: "مستلزمات طبية", desc: "قفازات، سرنجات، كحول، ومطهرات", amount: 3400, method: "بطاقة بنكية", notes: "مخزن المستلزمات" },
+        { voucher: "EX-04", date: "2026-12-15", category: "صيانة", desc: "صيانة دورية لجهاز السونار", amount: 1500, method: "نقدي", notes: "" },
+        { voucher: "EX-05", date: "2026-12-22", category: "تسويق وطباعة", desc: "بروشورات تعريفية وملفات مرضى", amount: 1250, method: "إنستاباي", notes: "" }
+      ],
+      inventory: [
+        { code: "M-01", name: "قفازات طبية (لاتكس)", category: "مستهلكات", unit: "علبة (100)", qty: 18, minQty: 10, expiry: "2028-05-01" },
+        { code: "M-02", name: "سرنجات 5 سم", category: "مستهلكات", unit: "علبة (100)", qty: 6, minQty: 10, expiry: "2029-01-01" },
+        { code: "M-03", name: "كحول طبي 70%", category: "تعقيم", unit: "لتر", qty: 12, minQty: 5, expiry: "2027-11-01" },
+        { code: "M-04", name: "شاش وقطن طبي", category: "ضمادات", unit: "عبوة", qty: 4, minQty: 8, expiry: "2028-08-01" },
+        { code: "M-05", name: "محلول جلسات بخار", category: "أدوية", unit: "عبوة", qty: 22, minQty: 10, expiry: "2027-09-01" },
+        { code: "M-06", name: "ورق جهاز رسم قلب", category: "مستلزمات", unit: "رول", qty: 3, minQty: 6, expiry: "2028-12-01" }
+      ],
+      staff: [
+        { code: "S-01", name: "د. طارق المنشاوي", role: "طبيب استشاري", specialty: "باطنة", phone: "01001122334", salary: 15000, days: "السبت، الإثنين، الأربعاء", status: "نشط" },
+        { code: "S-02", name: "د. سارة العشري", role: "طبيب أخصائي", specialty: "نساء وتوليد", phone: "01112233445", salary: 12000, days: "الأحد، الثلاثاء، الخميس", status: "نشط" },
+        { code: "S-03", name: "د. عمرو الشهابي", role: "طبيب أخصائي", specialty: "صدر وحساسية", phone: "01033445566", salary: 11000, days: "السبت، الثلاثاء", status: "نشط" },
+        { code: "S-04", name: "د. ندى فؤاد", role: "طبيب أخصائي", specialty: "أطفال", phone: "01166778899", salary: 10500, days: "الإثنين، الأربعاء", status: "نشط" },
+        { code: "S-05", name: "أ. محمد رمضان", role: "استقبال وإدارة", specialty: "إداري", phone: "01223344556", salary: 5500, days: "يومياً ما عدا الجمعة", status: "نشط" },
+        { code: "S-06", name: "م. هبة السيد", role: "ممرضة", specialty: "تمريض عام", phone: "01556677889", salary: 4800, days: "يومياً ما عدا الجمعة", status: "نشط" }
+      ]
+    };
+
+    let state = loadState();
+    let currentSection = "dashboard";
+    let densityIndex = 1; // 0: هادئ, 1: متوسط, 2: كثيف
+    let finChartInstance = null;
+    let appChartInstance = null;
+
+    function loadState() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (raw) return JSON.parse(raw);
+      } catch (e) {}
+      const clone = structuredClone(DEFAULT_DATA);
+      saveState(clone);
+      return clone;
+    }
+
+    function saveState(data = state) {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
+    }
+
+    function toast(msg) {
+      const el = document.getElementById("toast");
+      el.textContent = msg;
+      el.classList.add("show");
+      clearTimeout(window._toastTimer);
+      window._toastTimer = setTimeout(() => el.classList.remove("show"), 2400);
+    }
+
+    function seedData() {
+      state = structuredClone(DEFAULT_DATA);
+      saveState();
+      buildOrbitHub();
+      renderSection();
+      toast("تم ملء البيانات التجريبية بنجاح");
+    }
+
+    function clearData() {
+      state = { patients: [], appointments: [], revenue: [], expenses: [], inventory: [], staff: [] };
+      saveState();
+      buildOrbitHub();
+      renderSection();
+      toast("تم تفريغ جميع السجلات");
+    }
+
+    /* Roaming medical & electronic icons */
+    const ICON_SVGS = [
+      '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 12h4l2-6 4 12 2-6h6"/></svg>',
+      '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 5v14M5 12h14"/></svg>',
+      '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="4" y="4" width="16" height="16" rx="3"/><path d="M9 9h6v6H9z"/></svg>',
+      '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M7 4c0 5 10 3 10 8s-10 3-10 8M17 4c0 5-10 3-10 8s10 3 10 8"/></svg>',
+      '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="8" width="18" height="8" rx="4"/><line x1="12" y1="8" x2="12" y2="16"/></svg>'
+    ];
+
+    function renderRoamingIcons() {
+      const counts = [10, 18, 28];
+      const labels = ["هادئ", "متوسط", "كثيف"];
+      document.getElementById("densityBtn").textContent = `كثافة الرموز: ${labels[densityIndex]}`;
+      const layer = document.getElementById("roaming-bg");
+      layer.innerHTML = "";
+      const total = counts[densityIndex];
+      for (let i = 0; i < total; i++) {
+        const div = document.createElement("div");
+        div.className = "roaming-icon";
+        div.innerHTML = ICON_SVGS[i % ICON_SVGS.length];
+        div.style.left = `${(i * 19 + 7) % 94}%`;
+        div.style.top = `${(i * 29 + 11) % 90}%`;
+        div.style.setProperty("--sz", `${28 + (i % 4) * 10}px`);
+        div.style.setProperty("--op", `${0.14 + (i % 3) * 0.08}`);
+        div.style.setProperty("--dur", `${22 + (i % 5) * 6}s`);
+        div.style.setProperty("--delay", `${-(i % 7) * 2}s`);
+        div.style.setProperty("--dx", `${(i % 2 === 0 ? 1 : -1) * (55 + (i % 4) * 25)}px`);
+        div.style.setProperty("--dy", `${(i % 3 === 0 ? -1 : 1) * (45 + (i % 3) * 25)}px`);
+        div.style.setProperty("--rot", `${(i % 2 === 0 ? 1 : -1) * 35}deg`);
+        layer.appendChild(div);
+      }
+    }
+
+    function togglePause() {
+      const paused = document.body.classList.toggle("paused");
+      document.getElementById("pauseBtn").textContent = paused ? "تشغيل الحركة" : "إيقاف الحركة";
+    }
+
+    function cycleDensity() {
+      densityIndex = (densityIndex + 1) % 3;
+      renderRoamingIcons();
+    }
+
+    /* Orbit Hub */
+    function buildOrbitHub() {
+      const stage = document.getElementById("orbitStage");
+      const svg = document.getElementById("laserSvg");
+      stage.querySelectorAll(".orbit-node").forEach(n => n.remove());
+      svg.innerHTML = "";
+
+      const radius = 275;
+      const cx = 380, cy = 380;
+      const counts = {
+        dashboard: 7,
+        patients: state.patients.length,
+        appointments: state.appointments.length,
+        revenue: state.revenue.length,
+        expenses: state.expenses.length,
+        inventory: state.inventory.length,
+        staff: state.staff.length
+      };
+
+      SECTIONS.forEach((sec, idx) => {
+        const angle = (idx / SECTIONS.length) * Math.PI * 2 - Math.PI / 2;
+        const x = Math.cos(angle) * radius;
+        const y = Math.sin(angle) * radius;
+
+        const line = document.createElementNS("http://www.w3.org/2000/svg", "line");
+        line.setAttribute("x1", cx);
+        line.setAttribute("y1", cy);
+        line.setAttribute("x2", cx + x);
+        line.setAttribute("y2", cy + y);
+        line.setAttribute("class", "laser-line");
+        svg.appendChild(line);
+
+        const node = document.createElement("div");
+        node.className = "orbit-node";
+        node.style.setProperty("--x", `${x}px`);
+        node.style.setProperty("--y", `${y}px`);
+        node.innerHTML = `<span class="icon">${sec.icon}</span><div class="title">${sec.name}</div><div class="count">${counts[sec.id]} سجل</div>`;
+        node.onclick = () => openWorkspace(sec.id);
+        stage.appendChild(node);
+      });
+    }
+
+    function showHub() {
+      document.getElementById("workspace-view").classList.remove("active");
+      document.getElementById("hub-view").style.display = "flex";
+      buildOrbitHub();
+    }
+
+    function openWorkspace(sectionId) {
+      currentSection = sectionId;
+      document.getElementById("hub-view").style.display = "none";
+      document.getElementById("workspace-view").classList.add("active");
+      buildSidebarNav();
+      buildForm();
+      renderSection();
+    }
+
+    function buildSidebarNav() {
+      const nav = document.getElementById("sidebarNav");
+      nav.innerHTML = "";
+      SECTIONS.forEach(sec => {
+        const btn = document.createElement("button");
+        btn.className = `nav-btn ${sec.id === currentSection ? "active" : ""}`;
+        btn.textContent = `${sec.icon} ${sec.name}`;
+        btn.onclick = () => openWorkspace(sec.id);
+        nav.appendChild(btn);
+      });
+    }
+
+    function getMetrics() {
+      const rev = state.revenue.reduce((s, r) => s + (Number(r.base) - Number(r.discount)), 0);
+      const exp = state.expenses.reduce((s, r) => s + Number(r.amount), 0);
+      const net = rev - exp;
+      const margin = rev > 0 ? ((net / rev) * 100).toFixed(1) + "%" : "0.0%";
+      const confirmed = state.appointments.filter(a => a.status === "مكتمل" || a.status === "مؤكد").length;
+      const lowStock = state.inventory.filter(i => Number(i.qty) <= Number(i.minQty)).length;
+      const salaries = state.staff.reduce((s, r) => s + Number(r.salary), 0);
+      return { patients: state.patients.length, rev, exp, net, margin, confirmed, lowStock, salaries };
+    }
+
+    function buildForm() {
+      const form = document.getElementById("dynamicForm");
+      const panel = document.getElementById("formPanel");
+      const configs = {
+        patients: [
+          ["code", "كود المريض", "P-011"], ["name", "الاسم الكامل", ""], ["gender", "النوع", "ذكر,أنثى"],
+          ["age", "العمر", "30"], ["phone", "رقم الهاتف", "010..."], ["blood", "فصيلة الدم", "O+"],
+          ["conditions", "الأمراض المزمنة", "لا يوجد"]
+        ],
+        appointments: [
+          ["id", "رقم الحجز", "A-109"], ["date", "التاريخ", "2026-12-28"], ["time", "الوقت", "12:00 م"],
+          ["patientName", "اسم المريض", ""], ["doctor", "الطبيب", "د. طارق المنشاوي"],
+          ["type", "نوع الزيارة", "كشف جديد,استشارة,متابعة,طوارئ"],
+          ["status", "الحالة", "مؤكد,مكتمل,في الانتظار,ملغي"]
+        ],
+        revenue: [
+          ["invoice", "رقم الفاتورة", "INV-009"], ["date", "التاريخ", "2026-12-26"], ["patient", "اسم المريض", ""],
+          ["service", "الخدمة", "كشف جديد"], ["base", "القيمة الأساسية", "400"], ["discount", "الخصم", "0"],
+          ["method", "طريقة الدفع", "نقدي,بطاقة بنكية,إنستاباي,تأمين طبي"], ["status", "حالة الدفع", "مدفوع,معلق"]
+        ],
+        expenses: [
+          ["voucher", "رقم السند", "EX-06"], ["date", "التاريخ", "2026-12-26"], ["category", "البند", "مستلزمات طبية"],
+          ["desc", "الوصف", ""], ["amount", "المبلغ", "1000"], ["method", "طريقة الدفع", "نقدي,بطاقة بنكية,إنستاباي,تحويل بنكي"]
+        ],
+        inventory: [
+          ["code", "كود الصنف", "M-07"], ["name", "اسم الصنف", ""], ["category", "التصنيف", "مستهلكات"],
+          ["unit", "الوحدة", "علبة"], ["qty", "الكمية الحالية", "10"], ["minQty", "الحد الأدنى", "5"],
+          ["expiry", "الصلاحية", "2028-12-01"]
+        ],
+        staff: [
+          ["code", "الكود", "S-07"], ["name", "الاسم الكامل", ""], ["role", "المسمى الوظيفي", "طبيب أخصائي"],
+          ["specialty", "التخصص", "باطنة"], ["phone", "رقم الهاتف", "010..."], ["salary", "الراتب", "8000"],
+          ["status", "الحالة", "نشط,إجازة"]
+        ]
+      };
+
+      const fields = configs[currentSection];
+      if (!fields) {
+        panel.style.display = "none";
+        return;
+      }
+      panel.style.display = "block";
+      form.innerHTML = fields.map(([key, label, ph]) => {
+        if (ph.includes(",")) {
+          const opts = ph.split(",").map(o => `<option value="${o}">${o}</option>`).join("");
+          return `<div class="field"><label>${label}</label><select name="${key}">${opts}</select></div>`;
+        }
+        return `<div class="field"><label>${label}</label><input name="${key}" placeholder="${ph}" required /></div>`;
+      }).join("") + `<button type="submit" class="active" style="width:100%;margin-top:6px;">حفظ السجل</button>`;
+
+      form.onsubmit = (e) => {
+        e.preventDefault();
+        const fd = new FormData(form);
+        const rec = Object.fromEntries(fd.entries());
+        ["age", "base", "discount", "amount", "qty", "minQty", "salary"].forEach(k => {
+          if (k in rec) rec[k] = Number(rec[k]) || 0;
+        });
+        if (currentSection === "patients") rec.date = new Date().toISOString().slice(0, 10);
+        state[currentSection].push(rec);
+        saveState();
+        form.reset();
+        renderSection();
+        toast("تمت إضافة السجل وحفظه");
+      };
+    }
+
+    function renderSection() {
+      const m = getMetrics();
+      const q = (document.getElementById("searchInput").value || "").trim().toLowerCase();
+      const kpiGrid = document.getElementById("kpiGrid");
+      const chartsGrid = document.getElementById("chartsGrid");
+      const thead = document.getElementById("tableHead");
+      const tbody = document.getElementById("tableBody");
+
+      kpiGrid.innerHTML = [
+        ["إجمالي المرضى", m.patients],
+        ["إجمالي الإيرادات", m.rev.toLocaleString() + " ج.م"],
+        ["إجمالي المصروفات", m.exp.toLocaleString() + " ج.م"],
+        ["صافي الربح", m.net.toLocaleString() + " ج.م"],
+        ["نسبة صافي الربح", m.margin],
+        ["حجوزات مؤكدة/مكتملة", m.confirmed],
+        ["مخزون منخفض", m.lowStock],
+        ["إجمالي الرواتب", m.salaries.toLocaleString() + " ج.م"]
+      ].map(([l, v]) => `<div class="kpi-card"><div class="lbl">${l}</div><div class="val">${v}</div></div>`).join("");
+
+      chartsGrid.style.display = currentSection === "dashboard" ? "grid" : "none";
+      if (currentSection === "dashboard") renderCharts(m);
+
+      document.getElementById("sidebarStats").innerHTML = `
+        <div>المرضى: <strong>${m.patients}</strong></div>
+        <div>المواعيد: <strong>${state.appointments.length}</strong></div>
+        <div>الفواتير: <strong>${state.revenue.length}</strong></div>
+        <div>الأصناف المنخفضة: <strong>${m.lowStock}</strong></div>
+      `;
+
+      const schemas = {
+        dashboard: {
+          cols: ["القسم", "عدد السجلات", "الحالة"],
+          rows: SECTIONS.filter(s => s.id !== "dashboard").map(s => [s.name, state[s.id].length, "جاهز"])
+        },
+        patients: {
+          cols: ["الكود", "الاسم", "النوع", "العمر", "الهاتف", "فصيلة الدم", "الأمراض/الحساسية", "حذف"],
+          rows: state.patients.map((r, i) => [r.code, r.name, r.gender, r.age, r.phone, r.blood, r.conditions || "-", i])
+        },
+        appointments: {
+          cols: ["الحجز", "التاريخ", "الوقت", "المريض", "الطبيب", "التخصص", "النوع", "الحالة", "حذف"],
+          rows: state.appointments.map((r, i) => [r.id, r.date, r.time, r.patientName, r.doctor, r.specialty || "-", r.type, r.status, i])
+        },
+        revenue: {
+          cols: ["الفاتورة", "التاريخ", "المريض", "الخدمة", "الأساسي", "الخصم", "الإجمالي", "الدفع", "حذف"],
+          rows: state.revenue.map((r, i) => [r.invoice, r.date, r.patient, r.service, r.base, r.discount, r.base - r.discount, r.method, i])
+        },
+        expenses: {
+          cols: ["السند", "التاريخ", "البند", "الوصف", "المبلغ", "الدفع", "حذف"],
+          rows: state.expenses.map((r, i) => [r.voucher, r.date, r.category, r.desc, r.amount, r.method, i])
+        },
+        inventory: {
+          cols: ["الكود", "الصنف", "التصنيف", "الوحدة", "الكمية", "الحد الأدنى", "الصلاحية", "الحالة", "حذف"],
+          rows: state.inventory.map((r, i) => [r.code, r.name, r.category, r.unit, r.qty, r.minQty, r.expiry, r.qty <= r.minQty ? "منخفض" : "متوفر", i])
+        },
+        staff: {
+          cols: ["الكود", "الاسم", "المسمى", "التخصص", "الهاتف", "الراتب", "الحالة", "حذف"],
+          rows: state.staff.map((r, i) => [r.code, r.name, r.role, r.specialty, r.phone, r.salary, r.status, i])
+        }
+      };
+
+      const sc = schemas[currentSection];
+      thead.innerHTML = `<tr>${sc.cols.map(c => `<th>${c}</th>`).join("")}</tr>`;
+      const filtered = sc.rows.filter(row => !q || row.join(" ").toLowerCase().includes(q));
+
+      tbody.innerHTML = filtered.map(row => {
+        const tds = row.map((cell, idx) => {
+          if (idx === row.length - 1 && currentSection !== "dashboard") {
+            return `<td><button onclick="deleteRow('${currentSection}', ${cell})">حذف</button></td>`;
+          }
+          if (cell === "مكتمل" || cell === "متوفر" || cell === "نشط" || cell === "مدفوع" || cell === "جاهز") {
+            return `<td><span class="badge ok">${cell}</span></td>`;
+          }
+          if (cell === "في الانتظار" || cell === "مؤكد" || cell === "معلق") {
+            return `<td><span class="badge warn">${cell}</span></td>`;
+          }
+          if (cell === "ملغي" || cell === "منخفض") {
+            return `<td><span class="badge bad">${cell}</span></td>`;
+          }
+          return `<td>${cell}</td>`;
+        }).join("");
+        return `<tr>${tds}</tr>`;
+      }).join("");
+    }
+
+    function deleteRow(section, index) {
+      state[section].splice(index, 1);
+      saveState();
+      renderSection();
+      toast("تم حذف السجل");
+    }
+
+    function renderCharts(m) {
+      if (finChartInstance) finChartInstance.destroy();
+      if (appChartInstance) appChartInstance.destroy();
+
+      finChartInstance = new Chart(document.getElementById("finChart"), {
+        type: "bar",
+        data: {
+          labels: ["الإيرادات", "المصروفات", "صافي الربح"],
+          datasets: [{
+            label: "ج.م",
+            data: [m.rev, m.exp, m.net],
+            backgroundColor: ["#22d3ee", "#f87171", "#34d399"]
+          }]
+        },
+        options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } } }
+      });
+
+      const statusCounts = ["مؤكد", "مكتمل", "في الانتظار", "ملغي"].map(
+        st => state.appointments.filter(a => a.status === st).length
+      );
+      appChartInstance = new Chart(document.getElementById("appChart"), {
+        type: "doughnut",
+        data: {
+          labels: ["مؤكد", "مكتمل", "في الانتظار", "ملغي"],
+          datasets: [{
+            data: statusCounts,
+            backgroundColor: ["#38bdf8", "#34d399", "#fbbf24", "#f87171"]
+          }]
+        },
+        options: { responsive: true, maintainAspectRatio: false }
+      });
+    }
+
+    function exportExcel() {
+      const wb = XLSX.utils.book_new();
+      const m = getMetrics();
+      const dashSheet = XLSX.utils.aoa_to_sheet([
+        ["المؤشر", "القيمة"],
+        ["إجمالي المرضى", m.patients],
+        ["إجمالي الإيرادات", m.rev],
+        ["إجمالي المصروفات", m.exp],
+        ["صافي الربح", m.net],
+        ["حجوزات مؤكدة/مكتملة", m.confirmed],
+        ["مخزون منخفض", m.lowStock],
+        ["إجمالي الرواتب", m.salaries]
+      ]);
+      XLSX.utils.book_append_sheet(wb, dashSheet, "لوحة التحكم");
+      XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(state.patients), "سجل المرضى");
+      XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(state.appointments), "المواعيد والحجوزات");
+      XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(state.revenue), "الإيرادات والفواتير");
+      XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(state.expenses), "المصروفات");
+      XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(state.inventory), "المخزون والمستلزمات");
+      XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(state.staff), "الأطباء والموظفين");
+      XLSX.writeFile(wb, "نظام_إدارة_العيادات_الطبية.xlsx");
+      toast("تم تصدير ملف Excel بنجاح");
+    }
+
+    document.getElementById("excelInput").addEventListener("change", async (e) => {
+      const file = e.target.files[0];
+      if (!file) return;
+      const buf = await file.arrayBuffer();
+      const wb = XLSX.read(buf);
+      const map = [
+        ["سجل المرضى", "patients"],
+        ["المواعيد والحجوزات", "appointments"],
+        ["الإيرادات والفواتير", "revenue"],
+        ["المصروفات", "expenses"],
+        ["المخزون والمستلزمات", "inventory"],
+        ["الأطباء والموظفين", "staff"]
+      ];
+      map.forEach(([sheetName, key]) => {
+        if (wb.Sheets[sheetName]) {
+          state[key] = XLSX.utils.sheet_to_json(wb.Sheets[sheetName]);
+        }
+      });
+      saveState();
+      buildOrbitHub();
+      renderSection();
+      toast("تم استيراد بيانات Excel");
+    });
+
+    renderRoamingIcons();
+    buildOrbitHub();
+  </script>
+</body>
+</html>
