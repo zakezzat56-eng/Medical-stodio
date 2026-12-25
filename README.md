@@ -183,7 +183,7 @@
     .hub-core {
       position: relative;
       z-index: 5;
-      width: clamp(160px, 27vw, 225px);
+      width: clamp(175px, 28vw, 235px);
       aspect-ratio: 1;
       border-radius: 50%;
       background: radial-gradient(circle at 35% 30%, rgba(34, 211, 238, 0.28), rgba(7, 22, 43, 0.95) 70%);
@@ -195,11 +195,18 @@
       justify-content: center;
       text-align: center;
       padding: 14px;
+      cursor: pointer;
+      transition: transform 0.22s ease, box-shadow 0.22s ease;
+    }
+
+    .hub-core:hover {
+      transform: scale(1.04);
+      box-shadow: 0 0 48px rgba(34, 211, 238, 0.55), inset 0 0 28px rgba(20, 184, 166, 0.35);
     }
 
     .hub-core h1 {
       margin: 0;
-      font-size: clamp(18px, 2.5vw, 26px);
+      font-size: clamp(18px, 2.5vw, 25px);
       color: #fff;
     }
 
@@ -207,6 +214,16 @@
       margin: 6px 0 0;
       font-size: 12px;
       color: var(--cyan);
+    }
+
+    .hub-lock-tag {
+      margin-top: 8px;
+      font-size: 11px;
+      padding: 3px 9px;
+      border-radius: 999px;
+      border: 1px solid rgba(34, 211, 238, 0.45);
+      background: rgba(4, 14, 28, 0.8);
+      color: var(--text);
     }
 
     .orbit-node {
@@ -306,6 +323,34 @@
       gap: 16px;
     }
 
+    .owner-bar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      background: var(--glass);
+      border: 1px solid var(--line);
+      border-radius: 14px;
+      padding: 12px 16px;
+    }
+
+    .owner-filters {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      align-items: center;
+    }
+
+    .owner-filters select, .owner-filters input {
+      background: rgba(4, 12, 24, 0.9);
+      color: var(--text);
+      border: 1px solid rgba(56, 189, 248, 0.35);
+      border-radius: 8px;
+      padding: 6px 10px;
+      font-size: 13px;
+    }
+
     .kpi-grid {
       display: grid;
       grid-template-columns: repeat(auto-fit, minmax(175px, 1fr));
@@ -375,11 +420,38 @@
     .warn { background: rgba(251, 191, 36, 0.18); color: var(--warn); }
     .bad { background: rgba(248, 113, 113, 0.18); color: var(--bad); }
 
+    /* Owner Auth Modal */
+    .modal-backdrop {
+      display: none;
+      position: fixed;
+      inset: 0;
+      z-index: 80;
+      background: rgba(2, 8, 18, 0.8);
+      backdrop-filter: blur(8px);
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+    }
+    .modal-backdrop.open { display: flex; }
+
+    .modal-card {
+      width: min(390px, 95vw);
+      background: var(--glass-strong);
+      border: 1px solid var(--cyan);
+      border-radius: 18px;
+      padding: 22px;
+      box-shadow: 0 0 36px rgba(34, 211, 238, 0.25);
+    }
+    .modal-card h2 { margin: 0 0 6px; font-size: 18px; color: #fff; }
+    .modal-card p { margin: 0 0 14px; font-size: 12px; color: var(--muted); }
+    .modal-error { color: var(--bad); font-size: 12px; min-height: 18px; margin-bottom: 8px; }
+    .modal-actions { display: flex; gap: 8px; justify-content: flex-end; }
+
     .toast {
       position: fixed;
       bottom: 18px;
       left: 18px;
-      z-index: 60;
+      z-index: 90;
       background: rgba(8, 28, 52, 0.95);
       border: 1px solid var(--cyan);
       color: #fff;
@@ -391,6 +463,17 @@
       pointer-events: none;
     }
     .toast.show { opacity: 1; transform: translateY(0); }
+
+    /* Compact Owner Print Layout */
+    @media print {
+      body { background: #fff !important; color: #000 !important; }
+      #roaming-bg, .topbar, .sidebar, #hub-view, .toast, .modal-backdrop, .charts-grid, .owner-filters button { display: none !important; }
+      #workspace-view, #workspace-view.active { display: block !important; }
+      .main-display { padding: 0 !important; }
+      .owner-bar, .kpi-card, .table-wrap { background: #fff !important; border: 1px solid #94a3b8 !important; color: #000 !important; }
+      .kpi-card .val, th { color: #000 !important; background: #f1f5f9 !important; }
+      th, td { border-bottom: 1px solid #cbd5e1 !important; padding: 6px 8px !important; font-size: 11px !important; }
+    }
 
     @media (max-width: 900px) {
       #workspace-view.active { grid-template-columns: 1fr; }
@@ -426,9 +509,10 @@
       <div class="orbit-track"></div>
       <div class="orbit-ring"></div>
       <svg class="laser-svg" id="laserSvg" viewBox="0 0 760 760"></svg>
-      <div class="hub-core">
+      <div class="hub-core" onclick="openOwnerGate()" title="دخول صاحب العمل">
         <h1>ميديكال سبيس</h1>
         <p>مركز القيادة الطبي</p>
+        <span class="hub-lock-tag" id="hubAuthBadge">🔒 دخول صاحب العمل</span>
       </div>
     </div>
   </section>
@@ -453,6 +537,35 @@
     </aside>
 
     <main class="main-display">
+      <div class="owner-bar" id="ownerBar" style="display:none;">
+        <div>
+          <strong style="color:var(--cyan);">متابعة صاحب العمل والأرباح</strong>
+          <span id="ownerSessionLabel" style="font-size:12px;color:var(--muted);margin-right:8px;"></span>
+        </div>
+        <div class="owner-filters">
+          <select id="yearFilter" onchange="renderSection()"></select>
+          <select id="monthFilter" onchange="renderSection()">
+            <option value="all">كل الشهور</option>
+            <option value="01">يناير (01)</option>
+            <option value="02">فبراير (02)</option>
+            <option value="03">مارس (03)</option>
+            <option value="04">أبريل (04)</option>
+            <option value="05">مايو (05)</option>
+            <option value="06">يونيو (06)</option>
+            <option value="07">يوليو (07)</option>
+            <option value="08">أغسطس (08)</option>
+            <option value="09">سبتمبر (09)</option>
+            <option value="10">أكتوبر (10)</option>
+            <option value="11">نوفمبر (11)</option>
+            <option value="12">ديسمبر (12)</option>
+          </select>
+          <input type="date" id="dayFilter" onchange="renderSection()" title="تصفية بيوم محدد" />
+          <button onclick="document.getElementById('dayFilter').value='';renderSection();">كل الأيام</button>
+          <button onclick="window.print()">طباعة مختصرة</button>
+          <button onclick="lockOwnerSession()">قفل الجلسة</button>
+        </div>
+      </div>
+
       <div class="kpi-grid" id="kpiGrid"></div>
       <div class="charts-grid" id="chartsGrid" style="display:none;">
         <div class="chart-card"><canvas id="finChart"></canvas></div>
@@ -467,10 +580,36 @@
     </main>
   </section>
 
+  <!-- Owner Login Modal -->
+  <div class="modal-backdrop" id="ownerModal" role="dialog" aria-modal="true">
+    <div class="modal-card">
+      <h2>دخول صاحب العمل</h2>
+      <p>أدخل اسم المستخدم وكلمة المرور للوصول إلى الأرباح والمتابعة الكاملة (الافتراضي: owner / 1234)</p>
+      <form id="ownerLoginForm">
+        <div class="field">
+          <label>اسم المستخدم</label>
+          <input type="text" id="ownerUserInput" autocomplete="username" required />
+        </div>
+        <div class="field">
+          <label>كلمة المرور</label>
+          <input type="password" id="ownerPassInput" autocomplete="current-password" required />
+        </div>
+        <div class="modal-error" id="ownerModalError"></div>
+        <div class="modal-actions">
+          <button type="button" onclick="closeOwnerModal()">إلغاء</button>
+          <button type="submit" class="active">دخول</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
   <div class="toast" id="toast"></div>
 
   <script>
     const STORAGE_KEY = "medical_space_clinic_v2";
+    const OWNER_CREDS = { user: "owner", pass: "1234" };
+    let ownerUnlocked = false;
+
     const SECTIONS = [
       { id: "dashboard", name: "لوحة التحكم", sheet: "لوحة التحكم", icon: "📊" },
       { id: "patients", name: "سجل المرضى", sheet: "سجل المرضى", icon: "🧬" },
@@ -541,7 +680,7 @@
 
     let state = loadState();
     let currentSection = "dashboard";
-    let densityIndex = 1; // 0: هادئ, 1: متوسط, 2: كثيف
+    let densityIndex = 1;
     let finChartInstance = null;
     let appChartInstance = null;
 
@@ -582,6 +721,52 @@
       renderSection();
       toast("تم تفريغ جميع السجلات");
     }
+
+    /* Owner Auth Gate for Central Hub / Dashboard */
+    function openOwnerGate() {
+      if (ownerUnlocked) {
+        openWorkspace("dashboard");
+        return;
+      }
+      document.getElementById("ownerUserInput").value = "";
+      document.getElementById("ownerPassInput").value = "";
+      document.getElementById("ownerModalError").textContent = "";
+      document.getElementById("ownerModal").classList.add("open");
+      setTimeout(() => document.getElementById("ownerUserInput").focus(), 40);
+    }
+
+    function closeOwnerModal() {
+      document.getElementById("ownerModal").classList.remove("open");
+    }
+
+    function lockOwnerSession() {
+      ownerUnlocked = false;
+      updateHubAuthBadge();
+      showHub();
+      toast("تم قفل جلسة صاحب العمل");
+    }
+
+    function updateHubAuthBadge() {
+      const badge = document.getElementById("hubAuthBadge");
+      if (badge) {
+        badge.textContent = ownerUnlocked ? "🔓 صاحب العمل نشط" : "🔒 دخول صاحب العمل";
+      }
+    }
+
+    document.getElementById("ownerLoginForm").addEventListener("submit", (e) => {
+      e.preventDefault();
+      const u = document.getElementById("ownerUserInput").value.trim();
+      const p = document.getElementById("ownerPassInput").value;
+      if (u === OWNER_CREDS.user && p === OWNER_CREDS.pass) {
+        ownerUnlocked = true;
+        updateHubAuthBadge();
+        closeOwnerModal();
+        openWorkspace("dashboard");
+        toast("مرحباً بك يا صاحب العمل");
+      } else {
+        document.getElementById("ownerModalError").textContent = "اسم المستخدم أو كلمة المرور غير صحيحة";
+      }
+    });
 
     /* Roaming medical & electronic icons */
     const ICON_SVGS = [
@@ -666,6 +851,7 @@
         node.onclick = () => openWorkspace(sec.id);
         stage.appendChild(node);
       });
+      updateHubAuthBadge();
     }
 
     function showHub() {
@@ -675,12 +861,40 @@
     }
 
     function openWorkspace(sectionId) {
+      if (sectionId === "dashboard" && !ownerUnlocked) {
+        openOwnerGate();
+        return;
+      }
       currentSection = sectionId;
       document.getElementById("hub-view").style.display = "none";
       document.getElementById("workspace-view").classList.add("active");
+      populateYearFilter();
       buildSidebarNav();
       buildForm();
       renderSection();
+    }
+
+    function populateYearFilter() {
+      const sel = document.getElementById("yearFilter");
+      const years = new Set(["2026"]);
+      state.revenue.forEach(r => r.date && years.add(r.date.slice(0, 4)));
+      state.expenses.forEach(r => r.date && years.add(r.date.slice(0, 4)));
+      state.appointments.forEach(r => r.date && years.add(r.date.slice(0, 4)));
+      const prev = sel.value || "all";
+      const sorted = Array.from(years).sort().reverse();
+      sel.innerHTML = `<option value="all">كل السنوات</option>` + sorted.map(y => `<option value="${y}">${y}</option>`).join("");
+      sel.value = sorted.includes(prev) || prev === "all" ? prev : "all";
+    }
+
+    function matchesPeriod(dateStr) {
+      if (!ownerUnlocked || currentSection !== "dashboard") return true;
+      const y = document.getElementById("yearFilter").value;
+      const m = document.getElementById("monthFilter").value;
+      const d = document.getElementById("dayFilter").value;
+      if (d) return dateStr === d;
+      if (y !== "all" && (!dateStr || !dateStr.startsWith(y))) return false;
+      if (m !== "all" && (!dateStr || dateStr.slice(5, 7) !== m)) return false;
+      return true;
     }
 
     function buildSidebarNav() {
@@ -696,14 +910,18 @@
     }
 
     function getMetrics() {
-      const rev = state.revenue.reduce((s, r) => s + (Number(r.base) - Number(r.discount)), 0);
-      const exp = state.expenses.reduce((s, r) => s + Number(r.amount), 0);
+      const revRows = state.revenue.filter(r => matchesPeriod(r.date));
+      const expRows = state.expenses.filter(r => matchesPeriod(r.date));
+      const appRows = state.appointments.filter(r => matchesPeriod(r.date));
+
+      const rev = revRows.reduce((s, r) => s + (Number(r.base) - Number(r.discount)), 0);
+      const exp = expRows.reduce((s, r) => s + Number(r.amount), 0);
       const net = rev - exp;
       const margin = rev > 0 ? ((net / rev) * 100).toFixed(1) + "%" : "0.0%";
-      const confirmed = state.appointments.filter(a => a.status === "مكتمل" || a.status === "مؤكد").length;
+      const confirmed = appRows.filter(a => a.status === "مكتمل" || a.status === "مؤكد").length;
       const lowStock = state.inventory.filter(i => Number(i.qty) <= Number(i.minQty)).length;
       const salaries = state.staff.reduce((s, r) => s + Number(r.salary), 0);
-      return { patients: state.patients.length, rev, exp, net, margin, confirmed, lowStock, salaries };
+      return { patients: state.patients.length, rev, exp, net, margin, confirmed, lowStock, salaries, appRows };
     }
 
     function buildForm() {
@@ -773,6 +991,17 @@
     }
 
     function renderSection() {
+      const isOwnerDash = currentSection === "dashboard" && ownerUnlocked;
+      const ownerBar = document.getElementById("ownerBar");
+      ownerBar.style.display = isOwnerDash ? "flex" : "none";
+      if (isOwnerDash) {
+        const y = document.getElementById("yearFilter").value;
+        const m = document.getElementById("monthFilter").value;
+        const d = document.getElementById("dayFilter").value;
+        document.getElementById("ownerSessionLabel").textContent =
+          `(${OWNER_CREDS.user}) — الفترة: ${d || `${y === "all" ? "كل السنوات" : y} / ${m === "all" ? "كل الشهور" : m}`}`;
+      }
+
       const m = getMetrics();
       const q = (document.getElementById("searchInput").value || "").trim().toLowerCase();
       const kpiGrid = document.getElementById("kpiGrid");
@@ -780,31 +1009,45 @@
       const thead = document.getElementById("tableHead");
       const tbody = document.getElementById("tableBody");
 
-      kpiGrid.innerHTML = [
-        ["إجمالي المرضى", m.patients],
-        ["إجمالي الإيرادات", m.rev.toLocaleString() + " ج.م"],
-        ["إجمالي المصروفات", m.exp.toLocaleString() + " ج.م"],
-        ["صافي الربح", m.net.toLocaleString() + " ج.م"],
-        ["نسبة صافي الربح", m.margin],
-        ["حجوزات مؤكدة/مكتملة", m.confirmed],
-        ["مخزون منخفض", m.lowStock],
-        ["إجمالي الرواتب", m.salaries.toLocaleString() + " ج.م"]
-      ].map(([l, v]) => `<div class="kpi-card"><div class="lbl">${l}</div><div class="val">${v}</div></div>`).join("");
+      if (isOwnerDash) {
+        kpiGrid.innerHTML = [
+          ["صافي الربح (للفترة)", m.net.toLocaleString() + " ج.م"],
+          ["إجمالي الإيرادات", m.rev.toLocaleString() + " ج.م"],
+          ["إجمالي المصروفات", m.exp.toLocaleString() + " ج.م"],
+          ["نسبة صافي الربح", m.margin],
+          ["إجمالي المرضى", m.patients],
+          ["حجوزات مؤكدة/مكتملة", m.confirmed],
+          ["مخزون منخفض", m.lowStock],
+          ["إجمالي الرواتب", m.salaries.toLocaleString() + " ج.م"]
+        ].map(([l, v]) => `<div class="kpi-card"><div class="lbl">${l}</div><div class="val">${v}</div></div>`).join("");
+      } else {
+        kpiGrid.innerHTML = [
+          ["إجمالي الإيرادات", m.rev.toLocaleString() + " ج.م"],
+          ["إجمالي المصروفات", m.exp.toLocaleString() + " ج.م"],
+          ["إجمالي المرضى", m.patients],
+          ["حجوزات مؤكدة/مكتملة", m.confirmed],
+          ["مخزون منخفض", m.lowStock],
+          ["إجمالي الرواتب", m.salaries.toLocaleString() + " ج.م"]
+        ].map(([l, v]) => `<div class="kpi-card"><div class="lbl">${l}</div><div class="val">${v}</div></div>`).join("");
+      }
 
-      chartsGrid.style.display = currentSection === "dashboard" ? "grid" : "none";
-      if (currentSection === "dashboard") renderCharts(m);
+      chartsGrid.style.display = isOwnerDash ? "grid" : "none";
+      if (isOwnerDash) renderCharts(m);
 
       document.getElementById("sidebarStats").innerHTML = `
         <div>المرضى: <strong>${m.patients}</strong></div>
         <div>المواعيد: <strong>${state.appointments.length}</strong></div>
-        <div>الفواتير: <strong>${state.revenue.length}</strong></div>
-        <div>الأصناف المنخفضة: <strong>${m.lowStock}</strong></div>
+        <div>الإيرادات: <strong>${m.rev.toLocaleString()} ج.م</strong></div>
+        <div>المصروفات: <strong>${m.exp.toLocaleString()} ج.م</strong></div>
       `;
 
       const schemas = {
         dashboard: {
-          cols: ["القسم", "عدد السجلات", "الحالة"],
-          rows: SECTIONS.filter(s => s.id !== "dashboard").map(s => [s.name, state[s.id].length, "جاهز"])
+          cols: ["التاريخ", "البند", "النوع", "المبلغ (ج.م)", "الحالة"],
+          rows: [
+            ...state.revenue.filter(r => matchesPeriod(r.date)).map(r => [r.date, `${r.invoice} - ${r.patient}`, "إيراد", r.base - r.discount, r.status]),
+            ...state.expenses.filter(r => matchesPeriod(r.date)).map(r => [r.date, `${r.voucher} - ${r.category}`, "مصروف", -Number(r.amount), "مسجل"])
+          ].sort((a, b) => (b[0] || "").localeCompare(a[0] || ""))
         },
         patients: {
           cols: ["الكود", "الاسم", "النوع", "العمر", "الهاتف", "فصيلة الدم", "الأمراض/الحساسية", "حذف"],
@@ -841,13 +1084,13 @@
           if (idx === row.length - 1 && currentSection !== "dashboard") {
             return `<td><button onclick="deleteRow('${currentSection}', ${cell})">حذف</button></td>`;
           }
-          if (cell === "مكتمل" || cell === "متوفر" || cell === "نشط" || cell === "مدفوع" || cell === "جاهز") {
+          if (cell === "مكتمل" || cell === "متوفر" || cell === "نشط" || cell === "مدفوع" || cell === "جاهز" || cell === "إيراد") {
             return `<td><span class="badge ok">${cell}</span></td>`;
           }
-          if (cell === "في الانتظار" || cell === "مؤكد" || cell === "معلق") {
+          if (cell === "في الانتظار" || cell === "مؤكد" || cell === "معلق" || cell === "مسجل") {
             return `<td><span class="badge warn">${cell}</span></td>`;
           }
-          if (cell === "ملغي" || cell === "منخفض") {
+          if (cell === "ملغي" || cell === "منخفض" || cell === "مصروف") {
             return `<td><span class="badge bad">${cell}</span></td>`;
           }
           return `<td>${cell}</td>`;
@@ -881,7 +1124,7 @@
       });
 
       const statusCounts = ["مؤكد", "مكتمل", "في الانتظار", "ملغي"].map(
-        st => state.appointments.filter(a => a.status === st).length
+        st => m.appRows.filter(a => a.status === st).length
       );
       appChartInstance = new Chart(document.getElementById("appChart"), {
         type: "doughnut",
@@ -935,7 +1178,7 @@
       ];
       map.forEach(([sheetName, key]) => {
         if (wb.Sheets[sheetName]) {
-          state[key] = XLSX.utils.sheet_to_json(wb.Sheets[sheetName]);
+          state[key] = XLSX.utils.json_to_sheet ? XLSX.utils.sheet_to_json(wb.Sheets[sheetName]) : [];
         }
       });
       saveState();
