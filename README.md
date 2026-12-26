@@ -205,6 +205,13 @@
       z-index: 3;
     }
 
+    /* Continuous visible connecting line from central circle to each icon */
+    .laser-line-solid {
+      stroke: rgba(34, 211, 238, 0.42);
+      stroke-width: 2;
+      filter: drop-shadow(0 0 4px rgba(34, 211, 238, 0.45));
+    }
+
     .laser-line {
       stroke: rgba(34, 211, 238, 0.24);
       stroke-width: 1.4;
@@ -218,7 +225,7 @@
       stroke-width: 4.5;
       stroke-linecap: round;
       stroke-dasharray: 46 240;
-      filter: drop-shadow(0 0 8px rgba(34, 211, 238, 0.85));
+      filter: drop-shadow(0 0 8px rgba(34, 211, 238, 0.95));
       animation: beamTravel var(--beam-dur, 2.8s) linear infinite;
       animation-delay: var(--beam-delay, 0s);
     }
@@ -631,6 +638,7 @@
       <div class="page-bar">
         <div class="page-bar-title" id="currentPageTitle">القسم الحالي</div>
         <div class="page-bar-actions">
+          <button id="saveDailyBtn" style="display:none;" class="active" onclick="saveDailySnapshot()">💾 Save حفظ اليوم</button>
           <button onclick="window.print()">🖨️ طباعة الصفحة</button>
         </div>
       </div>
@@ -704,6 +712,7 @@
 
   <script>
     const STORAGE_KEY = "medical_space_clinic_v2";
+    const DAILY_LOG_KEY = "medical_space_daily_snapshots_v1";
     const DOCTOR_CREDS = { user: "doctor", pass: "1234" };
     let doctorUnlocked = false;
 
@@ -781,6 +790,14 @@
     let finChartInstance = null;
     let appChartInstance = null;
 
+    function getTodayISO() {
+      const now = new Date();
+      const y = now.getFullYear();
+      const m = String(now.getMonth() + 1).padStart(2, "0");
+      const d = String(now.getDate()).padStart(2, "0");
+      return `${y}-${m}-${d}`;
+    }
+
     function loadState() {
       try {
         const raw = localStorage.getItem(STORAGE_KEY);
@@ -793,6 +810,41 @@
 
     function saveState(data = state) {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
+    }
+
+    function getDailyMetrics(today = getTodayISO()) {
+      const revRows = state.revenue.filter(r => r.date === today);
+      const expRows = state.expenses.filter(r => r.date === today);
+      const appRows = state.appointments.filter(r => r.date === today);
+      const todayRev = revRows.reduce((s, r) => s + (Number(r.base) - Number(r.discount)), 0);
+      const todayExp = expRows.reduce((s, r) => s + Number(r.amount), 0);
+      const todayNet = todayRev - todayExp;
+      const lowStock = state.inventory.filter(i => Number(i.qty) <= Number(i.minQty)).length;
+      return { today, revRows, expRows, appRows, todayRev, todayExp, todayNet, lowStock };
+    }
+
+    function saveDailySnapshot() {
+      saveState();
+      const dm = getDailyMetrics();
+      let logs = [];
+      try {
+        logs = JSON.parse(localStorage.getItem(DAILY_LOG_KEY) || "[]");
+      } catch (e) { logs = []; }
+      const snapshot = {
+        date: dm.today,
+        savedAt: new Date().toLocaleTimeString("ar-EG"),
+        todayRev: dm.todayRev,
+        todayExp: dm.todayExp,
+        todayNet: dm.todayNet,
+        todayAppointments: dm.appRows.length,
+        lowStock: dm.lowStock
+      };
+      const idx = logs.findIndex(item => item.date === dm.today);
+      if (idx >= 0) logs[idx] = snapshot;
+      else logs.unshift(snapshot);
+      localStorage.setItem(DAILY_LOG_KEY, JSON.stringify(logs));
+      toast(`تم حفظ بيانات اليوم (${dm.today}) بنجاح`);
+      renderSection();
     }
 
     function toast(msg) {
@@ -904,12 +956,12 @@
       renderRoamingIcons();
     }
 
-    /* Orbit Hub with progressive outward laser beams */
+    /* Orbit Hub with continuous connecting line + moving light beam from center to each icon */
     function buildOrbitHub() {
       const stage = document.getElementById("orbitStage");
       const svg = document.getElementById("laserSvg");
       stage.querySelectorAll(".orbit-node").forEach(n => n.remove());
-      svg.querySelectorAll(".laser-line, .laser-beam").forEach(n => n.remove());
+      svg.querySelectorAll(".laser-line-solid, .laser-line, .laser-beam").forEach(n => n.remove());
 
       const radius = 275;
       const cx = 380, cy = 380;
@@ -930,6 +982,16 @@
         const tx = cx + x;
         const ty = cy + y;
 
+        // Solid glowing line connecting center to icon
+        const solidLine = document.createElementNS("http://www.w3.org/2000/svg", "line");
+        solidLine.setAttribute("x1", cx);
+        solidLine.setAttribute("y1", cy);
+        solidLine.setAttribute("x2", tx);
+        solidLine.setAttribute("y2", ty);
+        solidLine.setAttribute("class", "laser-line-solid");
+        svg.appendChild(solidLine);
+
+        // Animated dashed guide line
         const baseLine = document.createElementNS("http://www.w3.org/2000/svg", "line");
         baseLine.setAttribute("x1", cx);
         baseLine.setAttribute("y1", cy);
@@ -938,6 +1000,7 @@
         baseLine.setAttribute("class", "laser-line");
         svg.appendChild(baseLine);
 
+        // Travelling light pulse from center outward to icon
         const beam = document.createElementNS("http://www.w3.org/2000/svg", "line");
         beam.setAttribute("x1", cx);
         beam.setAttribute("y1", cy);
@@ -977,7 +1040,9 @@
       document.getElementById("hub-view").style.display = "none";
       document.getElementById("workspace-view").classList.add("active");
       const secObj = SECTIONS.find(s => s.id === sectionId);
-      const modeText = sectionId === "dashboard" && doctorUnlocked ? " — عرض الدكتور والأرباح" : "";
+      const modeText = sectionId === "dashboard" && doctorUnlocked
+        ? " — عرض الدكتور والأرباح"
+        : (sectionId === "dashboard" ? ` — متابعة اليوم (${getTodayISO()})` : "");
       document.getElementById("currentPageTitle").textContent = `${secObj ? secObj.icon + " " + secObj.name : "القسم"}${modeText}`;
       populateYearFilter();
       buildSidebarNav();
@@ -1043,6 +1108,7 @@
     function buildForm() {
       const form = document.getElementById("dynamicForm");
       const panel = document.getElementById("formPanel");
+      const today = getTodayISO();
       const configs = {
         patients: [
           ["code", "كود المريض", "P-011"], ["name", "الاسم الكامل", ""], ["gender", "النوع", "ذكر,أنثى"],
@@ -1050,18 +1116,18 @@
           ["conditions", "الأمراض المزمنة", "لا يوجد"]
         ],
         appointments: [
-          ["id", "رقم الحجز", "A-109"], ["date", "التاريخ", "2026-12-28"], ["time", "الوقت", "12:00 م"],
+          ["id", "رقم الحجز", "A-109"], ["date", "التاريخ", today], ["time", "الوقت", "12:00 م"],
           ["patientName", "اسم المريض", ""], ["doctor", "الطبيب", "د. طارق المنشاوي"],
           ["type", "نوع الزيارة", "كشف جديد,استشارة,متابعة,طوارئ"],
           ["status", "الحالة", "مؤكد,مكتمل,في الانتظار,ملغي"]
         ],
         revenue: [
-          ["invoice", "رقم الفاتورة", "INV-009"], ["date", "التاريخ", "2026-12-26"], ["patient", "اسم المريض", ""],
+          ["invoice", "رقم الفاتورة", "INV-009"], ["date", "التاريخ", today], ["patient", "اسم المريض", ""],
           ["service", "الخدمة", "كشف جديد"], ["base", "القيمة الأساسية", "400"], ["discount", "الخصم", "0"],
           ["method", "طريقة الدفع", "نقدي,بطاقة بنكية,إنستاباي,تأمين طبي"], ["status", "حالة الدفع", "مدفوع,معلق"]
         ],
         expenses: [
-          ["voucher", "رقم السند", "EX-06"], ["date", "التاريخ", "2026-12-26"], ["category", "البند", "مستلزمات طبية"],
+          ["voucher", "رقم السند", "EX-06"], ["date", "التاريخ", today], ["category", "البند", "مستلزمات طبية"],
           ["desc", "الوصف", ""], ["amount", "المبلغ", "1000"], ["method", "طريقة الدفع", "نقدي,بطاقة بنكية,إنستاباي,تحويل بنكي"]
         ],
         inventory: [
@@ -1087,7 +1153,7 @@
           const opts = ph.split(",").map(o => `<option value="${o}">${o}</option>`).join("");
           return `<div class="field"><label>${label}</label><select name="${key}">${opts}</select></div>`;
         }
-        return `<div class="field"><label>${label}</label><input name="${key}" placeholder="${ph}" required /></div>`;
+        return `<div class="field"><label>${label}</label><input name="${key}" value="${key === "date" ? ph : ""}" placeholder="${ph}" required /></div>`;
       }).join("") + `<button type="submit" class="active" style="width:100%;margin-top:6px;">حفظ السجل</button>`;
 
       form.onsubmit = (e) => {
@@ -1097,7 +1163,7 @@
         ["age", "base", "discount", "amount", "qty", "minQty", "salary"].forEach(k => {
           if (k in rec) rec[k] = Number(rec[k]) || 0;
         });
-        if (currentSection === "patients") rec.date = new Date().toISOString().slice(0, 10);
+        if (currentSection === "patients") rec.date = getTodayISO();
         state[currentSection].push(rec);
         saveState();
         form.reset();
@@ -1108,10 +1174,14 @@
 
     function renderSection() {
       const isDoctorDash = currentSection === "dashboard" && doctorUnlocked;
+      const isStaffDash = currentSection === "dashboard" && !doctorUnlocked;
       const ownerBar = document.getElementById("ownerBar");
+      const saveDailyBtn = document.getElementById("saveDailyBtn");
       ownerBar.style.display = isDoctorDash ? "flex" : "none";
+      saveDailyBtn.style.display = isStaffDash ? "inline-flex" : "none";
 
       const m = getMetrics();
+      const dm = getDailyMetrics();
       const q = (document.getElementById("searchInput").value || "").trim().toLowerCase();
       const kpiGrid = document.getElementById("kpiGrid");
       const chartsGrid = document.getElementById("chartsGrid");
@@ -1129,14 +1199,14 @@
           ["مخزون منخفض", m.lowStock],
           ["إجمالي الرواتب", m.salaries.toLocaleString() + " ج.م"]
         ].map(([l, v]) => `<div class="kpi-card"><div class="lbl">${l}</div><div class="val">${v}</div></div>`).join("");
-      } else if (currentSection === "dashboard") {
-        // Staff-facing dashboard without password: operational metrics only (no net profit/owner bar)
+      } else if (isStaffDash) {
         kpiGrid.innerHTML = [
-          ["إجمالي المرضى", m.patients],
-          ["حجوزات مؤكدة/مكتملة", m.confirmed],
-          ["مواعيد اليوم / المسجلة", state.appointments.length],
-          ["مخزون منخفض", m.lowStock],
-          ["فريق العمل النشط", state.staff.length]
+          [`إيرادات اليوم (${dm.today})`, dm.todayRev.toLocaleString() + " ج.م"],
+          [`مصروفات اليوم (${dm.today})`, dm.todayExp.toLocaleString() + " ج.م"],
+          ["صافي اليوم", dm.todayNet.toLocaleString() + " ج.م"],
+          ["المخزون المنخفض", dm.lowStock],
+          ["مواعيد اليوم", dm.appRows.length],
+          ["إجمالي المرضى", m.patients]
         ].map(([l, v]) => `<div class="kpi-card"><div class="lbl">${l}</div><div class="val">${v}</div></div>`).join("");
       } else {
         kpiGrid.innerHTML = [
@@ -1153,10 +1223,10 @@
       if (isDoctorDash) renderCharts(m);
 
       document.getElementById("sidebarStats").innerHTML = `
+        <div>إيرادات اليوم: <strong>${dm.todayRev.toLocaleString()} ج.م</strong></div>
+        <div>مصروفات اليوم: <strong>${dm.todayExp.toLocaleString()} ج.م</strong></div>
+        <div>المخزون المنخفض: <strong>${dm.lowStock}</strong></div>
         <div>المرضى: <strong>${m.patients}</strong></div>
-        <div>المواعيد: <strong>${state.appointments.length}</strong></div>
-        <div>المخزون المنخفض: <strong>${m.lowStock}</strong></div>
-        <div>فريق العمل: <strong>${state.staff.length}</strong></div>
       `;
 
       const schemas = {
@@ -1169,8 +1239,12 @@
               ].sort((a, b) => (b[0] || "").localeCompare(a[0] || ""))
             }
           : {
-              cols: ["القسم", "عدد السجلات", "الحالة"],
-              rows: SECTIONS.filter(s => s.id !== "dashboard").map(s => [s.name, state[s.id].length, "متاح للموظفين"])
+              cols: ["التاريخ", "البند / البيان", "النوع", "المبلغ / الكمية", "الحالة"],
+              rows: [
+                ...dm.revRows.map(r => [r.date, `${r.invoice} - ${r.patient} (${r.service})`, "إيراد اليوم", r.base - r.discount, r.status]),
+                ...dm.expRows.map(r => [r.date, `${r.voucher} - ${r.category}: ${r.desc}`, "مصروف اليوم", -Number(r.amount), "مسجل"]),
+                ...state.inventory.filter(i => Number(i.qty) <= Number(i.minQty)).map(i => [dm.today, `${i.code} - ${i.name}`, "مخزون منخفض", `${i.qty} / ${i.minQty}`, "منخفض"])
+              ]
             },
         patients: {
           cols: ["الكود", "الاسم", "النوع", "العمر", "الهاتف", "فصيلة الدم", "الأمراض/الحساسية", "حذف"],
@@ -1207,13 +1281,13 @@
           if (idx === row.length - 1 && currentSection !== "dashboard") {
             return `<td><button onclick="deleteRow('${currentSection}', ${cell})">حذف</button></td>`;
           }
-          if (cell === "مكتمل" || cell === "متوفر" || cell === "نشط" || cell === "مدفوع" || cell === "جاهز" || cell === "إيراد" || cell === "متاح للموظفين") {
+          if (cell === "مكتمل" || cell === "متوفر" || cell === "نشط" || cell === "مدفوع" || cell === "جاهز" || cell === "إيراد" || cell === "إيراد اليوم") {
             return `<td><span class="badge ok">${cell}</span></td>`;
           }
           if (cell === "في الانتظار" || cell === "مؤكد" || cell === "معلق" || cell === "مسجل") {
             return `<td><span class="badge warn">${cell}</span></td>`;
           }
-          if (cell === "ملغي" || cell === "منخفض" || cell === "مصروف") {
+          if (cell === "ملغي" || cell === "منخفض" || cell === "مصروف" || cell === "مصروف اليوم" || cell === "مخزون منخفض") {
             return `<td><span class="badge bad">${cell}</span></td>`;
           }
           return `<td>${cell}</td>`;
