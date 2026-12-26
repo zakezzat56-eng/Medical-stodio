@@ -57,7 +57,9 @@
     body.paused .roaming-icon,
     body.paused .orbit-ring,
     body.paused .orbit-track,
-    body.paused .laser-line {
+    body.paused .laser-line,
+    body.paused .laser-beam,
+    body.paused .hub-pulse-ring {
       animation-play-state: paused !important;
     }
 
@@ -156,6 +158,39 @@
       animation: spin 38s linear reverse infinite;
     }
 
+    /* Expanding energy rings emitted outward from the central doctor hub */
+    .hub-pulse-ring {
+      position: absolute;
+      width: clamp(175px, 28vw, 235px);
+      aspect-ratio: 1;
+      border-radius: 50%;
+      border: 2px solid rgba(34, 211, 238, 0.72);
+      box-shadow: 0 0 24px rgba(34, 211, 238, 0.35), inset 0 0 16px rgba(20, 184, 166, 0.22);
+      pointer-events: none;
+      z-index: 2;
+      animation: hubWaveOut 3.6s cubic-bezier(0.16, 0.84, 0.44, 1) infinite;
+    }
+
+    .hub-pulse-ring:nth-child(2) { animation-delay: 1.2s; }
+    .hub-pulse-ring:nth-child(3) { animation-delay: 2.4s; }
+
+    @keyframes hubWaveOut {
+      0% {
+        transform: scale(0.98);
+        opacity: 0.9;
+        border-color: rgba(34, 211, 238, 0.85);
+      }
+      70% {
+        opacity: 0.35;
+        border-color: rgba(20, 184, 166, 0.45);
+      }
+      100% {
+        transform: scale(2.85);
+        opacity: 0;
+        border-color: rgba(56, 189, 248, 0);
+      }
+    }
+
     @keyframes spin {
       from { transform: rotate(0deg); }
       to { transform: rotate(360deg); }
@@ -167,13 +202,32 @@
       width: 100%;
       height: 100%;
       pointer-events: none;
+      z-index: 3;
     }
 
     .laser-line {
-      stroke: rgba(34, 211, 238, 0.36);
-      stroke-width: 1.5;
-      stroke-dasharray: 6 6;
+      stroke: rgba(34, 211, 238, 0.24);
+      stroke-width: 1.4;
+      stroke-dasharray: 5 7;
       animation: dash 4s linear infinite;
+    }
+
+    .laser-beam {
+      fill: none;
+      stroke: url(#beamGrad);
+      stroke-width: 4.5;
+      stroke-linecap: round;
+      stroke-dasharray: 46 240;
+      filter: drop-shadow(0 0 8px rgba(34, 211, 238, 0.85));
+      animation: beamTravel var(--beam-dur, 2.8s) linear infinite;
+      animation-delay: var(--beam-delay, 0s);
+    }
+
+    @keyframes beamTravel {
+      0% { stroke-dashoffset: 46; opacity: 0.2; }
+      15% { opacity: 1; }
+      85% { opacity: 0.95; }
+      100% { stroke-dashoffset: -286; opacity: 0.15; }
     }
 
     @keyframes dash {
@@ -186,9 +240,9 @@
       width: clamp(175px, 28vw, 235px);
       aspect-ratio: 1;
       border-radius: 50%;
-      background: radial-gradient(circle at 35% 30%, rgba(34, 211, 238, 0.28), rgba(7, 22, 43, 0.95) 70%);
-      border: 2px solid var(--cyan);
-      box-shadow: 0 0 38px rgba(34, 211, 238, 0.35), inset 0 0 24px rgba(20, 184, 166, 0.25);
+      background: radial-gradient(circle at 35% 30%, rgba(34, 211, 238, 0.34), rgba(7, 22, 43, 0.96) 70%);
+      border: 2.5px solid var(--cyan);
+      box-shadow: 0 0 46px rgba(34, 211, 238, 0.48), inset 0 0 28px rgba(20, 184, 166, 0.32);
       display: flex;
       flex-direction: column;
       align-items: center;
@@ -200,8 +254,8 @@
     }
 
     .hub-core:hover {
-      transform: scale(1.04);
-      box-shadow: 0 0 48px rgba(34, 211, 238, 0.55), inset 0 0 28px rgba(20, 184, 166, 0.35);
+      transform: scale(1.05);
+      box-shadow: 0 0 60px rgba(34, 211, 238, 0.72), inset 0 0 34px rgba(20, 184, 166, 0.42);
     }
 
     .hub-core h1 {
@@ -532,12 +586,23 @@
   <!-- Orbital Hub -->
   <section id="hub-view">
     <div class="orbit-stage" id="orbitStage">
+      <div class="hub-pulse-ring"></div>
+      <div class="hub-pulse-ring"></div>
+      <div class="hub-pulse-ring"></div>
       <div class="orbit-track"></div>
       <div class="orbit-ring"></div>
-      <svg class="laser-svg" id="laserSvg" viewBox="0 0 760 760"></svg>
-      <div class="hub-core" onclick="openDoctorGate()" title="دخول الدكتور">
+      <svg class="laser-svg" id="laserSvg" viewBox="0 0 760 760">
+        <defs>
+          <linearGradient id="beamGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+            <stop offset="0%" stop-color="#22d3ee" stop-opacity="0" />
+            <stop offset="55%" stop-color="#22d3ee" stop-opacity="0.95" />
+            <stop offset="100%" stop-color="#e0f2fe" stop-opacity="1" />
+          </linearGradient>
+        </defs>
+      </svg>
+      <div class="hub-core" onclick="openDoctorGate()" title="دخول الدكتور — كل البيانات والأرباح">
         <h1>Medical Studio</h1>
-        <p>مركز القيادة الطبي</p>
+        <p>الأرباح والمتابعة الشاملة</p>
         <span class="hub-lock-tag" id="hubAuthBadge">🔒 دخول الدكتور</span>
       </div>
     </div>
@@ -572,7 +637,7 @@
 
       <div class="owner-bar" id="ownerBar" style="display:none;">
         <div>
-          <strong style="color:var(--cyan);">متابعة الدكتور والأرباح</strong>
+          <strong style="color:var(--cyan);">متابعة الدكتور والأرباح الشاملة</strong>
         </div>
         <div class="owner-filters">
           <select id="yearFilter" onchange="renderSection()"></select>
@@ -754,7 +819,7 @@
       toast("تم تفريغ جميع السجلات");
     }
 
-    /* Doctor Auth Gate for Central Hub / Dashboard */
+    /* Doctor Auth Gate for Central Hub */
     function openDoctorGate() {
       document.getElementById("doctorUserInput").value = "";
       document.getElementById("doctorPassInput").value = "";
@@ -789,7 +854,7 @@
         doctorUnlocked = true;
         updateHubAuthBadge();
         closeDoctorModal();
-        openWorkspace("dashboard");
+        openWorkspace("dashboard", true);
         toast("مرحباً بك يا دكتور");
       } else {
         document.getElementById("doctorModalError").textContent = "اسم المستخدم أو كلمة المرور غير صحيحة";
@@ -839,12 +904,12 @@
       renderRoamingIcons();
     }
 
-    /* Orbit Hub */
+    /* Orbit Hub with progressive outward laser beams */
     function buildOrbitHub() {
       const stage = document.getElementById("orbitStage");
       const svg = document.getElementById("laserSvg");
       stage.querySelectorAll(".orbit-node").forEach(n => n.remove());
-      svg.innerHTML = "";
+      svg.querySelectorAll(".laser-line, .laser-beam").forEach(n => n.remove());
 
       const radius = 275;
       const cx = 380, cy = 380;
@@ -862,21 +927,33 @@
         const angle = (idx / SECTIONS.length) * Math.PI * 2 - Math.PI / 2;
         const x = Math.cos(angle) * radius;
         const y = Math.sin(angle) * radius;
+        const tx = cx + x;
+        const ty = cy + y;
 
-        const line = document.createElementNS("http://www.w3.org/2000/svg", "line");
-        line.setAttribute("x1", cx);
-        line.setAttribute("y1", cy);
-        line.setAttribute("x2", cx + x);
-        line.setAttribute("y2", cy + y);
-        line.setAttribute("class", "laser-line");
-        svg.appendChild(line);
+        const baseLine = document.createElementNS("http://www.w3.org/2000/svg", "line");
+        baseLine.setAttribute("x1", cx);
+        baseLine.setAttribute("y1", cy);
+        baseLine.setAttribute("x2", tx);
+        baseLine.setAttribute("y2", ty);
+        baseLine.setAttribute("class", "laser-line");
+        svg.appendChild(baseLine);
+
+        const beam = document.createElementNS("http://www.w3.org/2000/svg", "line");
+        beam.setAttribute("x1", cx);
+        beam.setAttribute("y1", cy);
+        beam.setAttribute("x2", tx);
+        beam.setAttribute("y2", ty);
+        beam.setAttribute("class", "laser-beam");
+        beam.style.setProperty("--beam-dur", `${2.4 + (idx % 3) * 0.45}s`);
+        beam.style.setProperty("--beam-delay", `${-(idx * 0.35)}s`);
+        svg.appendChild(beam);
 
         const node = document.createElement("div");
         node.className = "orbit-node";
         node.style.setProperty("--x", `${x}px`);
         node.style.setProperty("--y", `${y}px`);
         node.innerHTML = `<span class="icon">${sec.icon}</span><div class="title">${sec.name}</div><div class="count">${counts[sec.id]} سجل</div>`;
-        node.onclick = () => openWorkspace(sec.id);
+        node.onclick = () => openWorkspace(sec.id, false);
         stage.appendChild(node);
       });
       updateHubAuthBadge();
@@ -890,16 +967,18 @@
       buildOrbitHub();
     }
 
-    function openWorkspace(sectionId) {
-      if (sectionId === "dashboard" && !doctorUnlocked) {
-        openDoctorGate();
-        return;
+    function openWorkspace(sectionId, viaDoctorGate = false) {
+      if (sectionId === "dashboard" && !viaDoctorGate && !doctorUnlocked) {
+        currentSection = sectionId;
+        doctorUnlocked = false;
+      } else {
+        currentSection = sectionId;
       }
-      currentSection = sectionId;
       document.getElementById("hub-view").style.display = "none";
       document.getElementById("workspace-view").classList.add("active");
       const secObj = SECTIONS.find(s => s.id === sectionId);
-      document.getElementById("currentPageTitle").textContent = `${secObj ? secObj.icon + " " + secObj.name : "القسم"}`;
+      const modeText = sectionId === "dashboard" && doctorUnlocked ? " — عرض الدكتور والأرباح" : "";
+      document.getElementById("currentPageTitle").textContent = `${secObj ? secObj.icon + " " + secObj.name : "القسم"}${modeText}`;
       populateYearFilter();
       buildSidebarNav();
       buildForm();
@@ -936,7 +1015,12 @@
         const btn = document.createElement("button");
         btn.className = `nav-btn ${sec.id === currentSection ? "active" : ""}`;
         btn.textContent = `${sec.icon} ${sec.name}`;
-        btn.onclick = () => openWorkspace(sec.id);
+        btn.onclick = () => {
+          if (sec.id === "dashboard") {
+            doctorUnlocked = false;
+          }
+          openWorkspace(sec.id, false);
+        };
         nav.appendChild(btn);
       });
     }
@@ -1045,6 +1129,15 @@
           ["مخزون منخفض", m.lowStock],
           ["إجمالي الرواتب", m.salaries.toLocaleString() + " ج.م"]
         ].map(([l, v]) => `<div class="kpi-card"><div class="lbl">${l}</div><div class="val">${v}</div></div>`).join("");
+      } else if (currentSection === "dashboard") {
+        // Staff-facing dashboard without password: operational metrics only (no net profit/owner bar)
+        kpiGrid.innerHTML = [
+          ["إجمالي المرضى", m.patients],
+          ["حجوزات مؤكدة/مكتملة", m.confirmed],
+          ["مواعيد اليوم / المسجلة", state.appointments.length],
+          ["مخزون منخفض", m.lowStock],
+          ["فريق العمل النشط", state.staff.length]
+        ].map(([l, v]) => `<div class="kpi-card"><div class="lbl">${l}</div><div class="val">${v}</div></div>`).join("");
       } else {
         kpiGrid.innerHTML = [
           ["إجمالي الإيرادات", m.rev.toLocaleString() + " ج.م"],
@@ -1062,18 +1155,23 @@
       document.getElementById("sidebarStats").innerHTML = `
         <div>المرضى: <strong>${m.patients}</strong></div>
         <div>المواعيد: <strong>${state.appointments.length}</strong></div>
-        <div>الإيرادات: <strong>${m.rev.toLocaleString()} ج.م</strong></div>
-        <div>المصروفات: <strong>${m.exp.toLocaleString()} ج.م</strong></div>
+        <div>المخزون المنخفض: <strong>${m.lowStock}</strong></div>
+        <div>فريق العمل: <strong>${state.staff.length}</strong></div>
       `;
 
       const schemas = {
-        dashboard: {
-          cols: ["التاريخ", "البند", "النوع", "المبلغ (ج.م)", "الحالة"],
-          rows: [
-            ...state.revenue.filter(r => matchesPeriod(r.date)).map(r => [r.date, `${r.invoice} - ${r.patient}`, "إيراد", r.base - r.discount, r.status]),
-            ...state.expenses.filter(r => matchesPeriod(r.date)).map(r => [r.date, `${r.voucher} - ${r.category}`, "مصروف", -Number(r.amount), "مسجل"])
-          ].sort((a, b) => (b[0] || "").localeCompare(a[0] || ""))
-        },
+        dashboard: isDoctorDash
+          ? {
+              cols: ["التاريخ", "البند", "النوع", "المبلغ (ج.م)", "الحالة"],
+              rows: [
+                ...state.revenue.filter(r => matchesPeriod(r.date)).map(r => [r.date, `${r.invoice} - ${r.patient}`, "إيراد", r.base - r.discount, r.status]),
+                ...state.expenses.filter(r => matchesPeriod(r.date)).map(r => [r.date, `${r.voucher} - ${r.category}`, "مصروف", -Number(r.amount), "مسجل"])
+              ].sort((a, b) => (b[0] || "").localeCompare(a[0] || ""))
+            }
+          : {
+              cols: ["القسم", "عدد السجلات", "الحالة"],
+              rows: SECTIONS.filter(s => s.id !== "dashboard").map(s => [s.name, state[s.id].length, "متاح للموظفين"])
+            },
         patients: {
           cols: ["الكود", "الاسم", "النوع", "العمر", "الهاتف", "فصيلة الدم", "الأمراض/الحساسية", "حذف"],
           rows: state.patients.map((r, i) => [r.code, r.name, r.gender, r.age, r.phone, r.blood, r.conditions || "-", i])
@@ -1109,7 +1207,7 @@
           if (idx === row.length - 1 && currentSection !== "dashboard") {
             return `<td><button onclick="deleteRow('${currentSection}', ${cell})">حذف</button></td>`;
           }
-          if (cell === "مكتمل" || cell === "متوفر" || cell === "نشط" || cell === "مدفوع" || cell === "جاهز" || cell === "إيراد") {
+          if (cell === "مكتمل" || cell === "متوفر" || cell === "نشط" || cell === "مدفوع" || cell === "جاهز" || cell === "إيراد" || cell === "متاح للموظفين") {
             return `<td><span class="badge ok">${cell}</span></td>`;
           }
           if (cell === "في الانتظار" || cell === "مؤكد" || cell === "معلق" || cell === "مسجل") {
